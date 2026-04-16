@@ -1,0 +1,8 @@
+# Data files — served from Google Sheets, not the repo
+data/*.csv
+
+# OS
+.DS_Store
+
+# Local dev
+serve.sh

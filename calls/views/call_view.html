@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Call Detail — Revibe</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        slate: { 800: '#1e293b', 900: '#0f172a' },
+                        accent: { blue: '#3b82f6', purple: '#8b5cf6', red: '#ef4444', green: '#10b981', yellow: '#f59e0b' }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background: linear-gradient(105deg, #0f172a 0%, #2e1065 50%, #500724 100%);
+            background-attachment: fixed;
+        }
+        .glass {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+        }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        .transcript {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .transcript .agent { color: #93c5fd; }
+        .transcript .customer { color: #fca5a5; }
+    </style>
+</head>
+<body class="text-gray-200 antialiased min-h-screen">
+
+    <header class="glass border-b border-slate-700/50 px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+        <div class="flex items-center gap-3">
+            <a href="../index.html" class="text-accent-purple hover:text-white text-sm"><i class="fa-solid fa-arrow-left mr-1"></i> Back to dashboard</a>
+        </div>
+        <div>
+            <h1 class="text-lg font-extrabold text-white">Call Detail</h1>
+        </div>
+        <div></div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-6 space-y-6">
+        <div id="content">
+            <div class="glass rounded-xl p-8 text-center text-gray-500">Loading…</div>
+        </div>
+    </main>
+
+    <script>
+        (function () {
+            function esc(s) {
+                return String(s == null ? '' : s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+            }
+
+            function fmtDuration(seconds) {
+                if (seconds == null || isNaN(seconds)) return '—';
+                const m = Math.floor(seconds / 60);
+                const s = Math.round(seconds % 60);
+                return `${m}m ${s.toString().padStart(2, '0')}s`;
+            }
+
+            function fmtDate(s) {
+                if (!s) return '—';
+                try { return new Date(s).toLocaleString(); } catch (e) { return s; }
+            }
+
+            function badge(label, value, tone = 'slate') {
+                const colorClass = tone === 'slate' ? 'bg-slate-800 text-gray-300' : `bg-accent-${tone}/20 text-accent-${tone}`;
+                return `
+                    <div class="flex items-center justify-between py-1.5 border-b border-slate-700/30 last:border-b-0">
+                        <span class="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">${esc(label)}</span>
+                        <span class="text-xs font-bold px-2 py-0.5 rounded ${colorClass}">${esc(value || '—')}</span>
+                    </div>
+                `;
+            }
+
+            function sentimentTone(s) {
+                if (s === 'Satisfied') return 'green';
+                if (s === 'Frustrated' || s === 'Angry') return 'red';
+                if (s === 'Inquisitive' || s === 'Neutral') return 'blue';
+                return 'slate';
+            }
+
+            function renderTranscript(text) {
+                if (!text) return '<div class="text-gray-500 text-sm">No transcript available.</div>';
+                const lines = text.split(/\r?\n/).map((line) => {
+                    if (/^\s*Agent\s*:/i.test(line)) {
+                        return `<div class="agent">${esc(line)}</div>`;
+                    }
+                    if (/^\s*Customer\s*:/i.test(line)) {
+                        return `<div class="customer">${esc(line)}</div>`;
+                    }
+                    if (/^\s*---\s*$/.test(line)) {
+                        return `<div class="text-gray-600">${esc(line)}</div>`;
+                    }
+                    return `<div>${esc(line)}</div>`;
+                });
+                return `<div class="transcript text-[13px] leading-relaxed">${lines.join('')}</div>`;
+            }
+
+            function render(call) {
+                const frictionTone = call.friction_score >= 2 ? 'red' : call.friction_score >= 1 ? 'yellow' : 'green';
+                const resolutionTone = call.resolution === 'No' ? 'red' : 'green';
+
+                const html = `
+                    <div class="glass rounded-xl p-6">
+                        <div class="flex items-start justify-between gap-4 flex-wrap">
+                            <div>
+                                <p class="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Call ID</p>
+                                <h2 class="text-2xl font-extrabold text-white">${esc(call.call_id)}</h2>
+                                <p class="text-sm text-gray-400 mt-1">${esc(fmtDate(call.started_at))}</p>
+                            </div>
+                            <div class="flex gap-2 flex-wrap">
+                                <span class="px-3 py-1.5 rounded-lg bg-accent-${frictionTone}/20 text-accent-${frictionTone} text-xs font-bold">
+                                    Friction ${call.friction_score != null ? call.friction_score : '—'}/2
+                                </span>
+                                <span class="px-3 py-1.5 rounded-lg bg-accent-${resolutionTone}/20 text-accent-${resolutionTone} text-xs font-bold">
+                                    ${call.resolution === 'No' ? 'Unresolved' : call.resolution === 'Yes' ? 'Resolved' : 'Unknown'}
+                                </span>
+                                <span class="px-3 py-1.5 rounded-lg bg-accent-${sentimentTone(call.sentiment)}/20 text-accent-${sentimentTone(call.sentiment)} text-xs font-bold">
+                                    ${esc(call.sentiment || '—')}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="glass rounded-xl p-5">
+                            <h3 class="text-sm font-bold text-white mb-3 flex items-center gap-2">
+                                <i class="fa-solid fa-tags text-accent-purple"></i> Classification
+                            </h3>
+                            ${badge('Category', call.category)}
+                            ${badge('Subcategory', call.subcategory)}
+                            ${badge('Qualifier Theme', call.qualifier_theme, 'purple')}
+                            ${badge('Object Bucket', call.object_bucket)}
+                            ${badge('Escalation Requested', call.escalation_requested === '1' ? 'Yes' : call.escalation_requested === '0' ? 'No' : '—', call.escalation_requested === '1' ? 'red' : 'slate')}
+                            ${badge('Intent (Action)', call.intent_action)}
+                            ${badge('Intent (Object)', call.intent_object)}
+                            ${badge('Intent (Qualifier)', call.intent_qualifier)}
+                        </div>
+
+                        <div class="glass rounded-xl p-5">
+                            <h3 class="text-sm font-bold text-white mb-3 flex items-center gap-2">
+                                <i class="fa-solid fa-circle-info text-accent-blue"></i> Metadata
+                            </h3>
+                            ${badge('Queue', call.queue_name)}
+                            ${badge('Queue Intent', call.queue_intent)}
+                            ${badge('Queue Matches Category', call.queue_matches_category || (call.queue_matches_category === '' ? 'n/a' : '—'))}
+                            ${badge('Country', call.country)}
+                            ${badge('Language', call.language)}
+                            ${badge('Agent', [call.agent_first_name, call.agent_last_name].filter(Boolean).join(' ') + (call.agent_cc_login ? ` (${call.agent_cc_login})` : ''))}
+                            ${badge('Duration', fmtDuration(call.duration))}
+                            ${badge('Talk Time', fmtDuration(call.talk_time))}
+                            ${badge('Ring Time', fmtDuration(call.ring_time))}
+                        </div>
+                    </div>
+
+                    <div class="glass rounded-xl p-5">
+                        <h3 class="text-sm font-bold text-white mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-file-lines text-accent-green"></i> Summary
+                        </h3>
+                        <p class="text-sm text-gray-300 leading-relaxed">${esc(call.call_summary || 'No summary available.')}</p>
+                    </div>
+
+                    <div class="glass rounded-xl p-5">
+                        <h3 class="text-sm font-bold text-white mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-comments text-accent-yellow"></i> Transcript
+                            <span class="text-[10px] text-gray-500 font-normal ml-2">${esc(call.transcript_language || '')}</span>
+                        </h3>
+                        ${renderTranscript(call.transcript)}
+                    </div>
+                `;
+
+                document.getElementById('content').innerHTML = html;
+                document.title = `Call ${call.call_id} — Revibe`;
+            }
+
+            try {
+                const raw = localStorage.getItem('current_call_view');
+                if (!raw) {
+                    document.getElementById('content').innerHTML =
+                        '<div class="glass rounded-xl p-8 text-center text-gray-400">No call selected. Open a call from the dashboard.</div>';
+                    return;
+                }
+                const call = JSON.parse(raw);
+                render(call);
+            } catch (err) {
+                console.error(err);
+                document.getElementById('content').innerHTML =
+                    `<div class="glass rounded-xl p-8 text-center text-accent-red">Failed to load call: ${err.message}</div>`;
+            }
+        })();
+    </script>
+</body>
+</html>

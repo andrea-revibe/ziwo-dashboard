@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Revibe - App Gateway</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        slate: { 800: '#1e293b', 900: '#0f172a' },
+                        accent: { blue: '#3b82f6', purple: '#8b5cf6', red: '#ef4444', green: '#10b981', yellow: '#f59e0b' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Montserrat', sans-serif; background: #0f172a; overflow: hidden; }
+        .glass {
+            background: rgba(15, 23, 42, 0.4);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            transition: all 0.3s ease;
+            will-change: transform, backdrop-filter;
+        }
+        .glass:hover {
+            background: rgba(15, 23, 42, 0.6);
+            transform: translateY(-5px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 15px 40px rgba(139, 92, 246, 0.2);
+        }
+        .bg-layer {
+            position: fixed; inset: 0; z-index: 0; pointer-events: none;
+            background: radial-gradient(circle at 50% 0%, #1e1b4b 0%, #0f172a 60%, #020617 100%);
+        }
+        .orb-1 {
+            position: absolute; top: 10%; left: 20%; width: 400px; height: 400px;
+            background: radial-gradient(circle, rgba(59, 130, 246, 0.15) 0%, transparent 70%);
+            border-radius: 50%; filter: blur(40px); z-index: 0; animation: float 10s infinite ease-in-out;
+        }
+        .orb-2 {
+            position: absolute; bottom: 10%; right: 20%; width: 500px; height: 500px;
+            background: radial-gradient(circle, rgba(139, 92, 246, 0.1) 0%, transparent 70%);
+            border-radius: 50%; filter: blur(40px); z-index: 0; animation: float 12s infinite ease-in-out reverse;
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-30px) scale(1.05); }
+        }
+    </style>
+</head>
+<body class="text-white h-screen flex flex-col items-center justify-center relative">
+    <div class="bg-layer"></div>
+    <div class="orb-1"></div>
+    <div class="orb-2"></div>
+
+    <div class="relative z-10 text-center mb-12">
+        <img src="css/revibe.png" onerror="this.src='https://ui-avatars.com/api/?name=R&background=3b82f6&color=fff'" alt="Revibe Logo" class="w-24 h-24 rounded-full mx-auto mb-6 shadow-[0_0_30px_rgba(139,92,246,0.5)] border-2 border-white/10">
+        <h1 class="text-5xl font-extrabold tracking-tight mb-2">REVIBE</h1>
+        <p class="text-gray-400 font-medium tracking-widest uppercase text-sm">Select Your Workspace</p>
+    </div>
+
+    <div class="relative z-10 grid grid-cols-1 md:grid-cols-1 gap-8 max-w-2xl w-full px-6">
+        <button onclick="window.location.href='calls/index.html'" class="glass group rounded-2xl p-8 text-left h-full flex flex-col justify-between">
+            <div>
+                <div class="w-16 h-16 bg-accent-purple/20 rounded-xl flex items-center justify-center mb-6 text-accent-purple group-hover:bg-accent-purple group-hover:text-white transition-colors duration-300">
+                    <i class="fa-solid fa-phone-volume text-3xl"></i>
+                </div>
+                <h2 class="text-3xl font-bold mb-3 text-white">Calls Analytics</h2>
+                <p class="text-gray-400 text-sm leading-relaxed">
+                    Explore why customers are calling Revibe. Drill into categories, subcategories, and qualifier themes to surface the friction driving inbound voice volume — by country, language, queue, and sentiment.
+                </p>
+            </div>
+            <div class="mt-8 flex items-center text-accent-purple font-bold text-sm tracking-wide">
+                <span>Access Calls Dashboard</span>
+                <i class="fa-solid fa-arrow-right ml-2 transform group-hover:translate-x-2 transition-transform"></i>
+            </div>
+        </button>
+    </div>
+
+    <div class="absolute bottom-8 z-10 text-gray-500 text-xs font-medium tracking-wider">
+        SECURE ENTERPRISE INTRANET &copy; 2026 REVIBE
+    </div>
+</body>
+</html>

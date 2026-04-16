@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Revibe - Calls Analytics</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        slate: { 800: '#1e293b', 900: '#0f172a' },
+                        accent: { blue: '#3b82f6', purple: '#8b5cf6', red: '#ef4444', green: '#10b981', yellow: '#f59e0b' }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+    <style>
+        body { font-family: 'Montserrat', sans-serif; }
+
+        .glass {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+        }
+
+        .loading-overlay {
+            position: fixed; inset: 0; background: #0f172a; z-index: 50;
+            display: flex; justify-content: center; align-items: center; flex-direction: column;
+        }
+
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+        .circle-accent {
+            position: fixed; top: 50%; left: 55%;
+            transform: translate(-50%, -50%);
+            width: 600px; height: 600px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            pointer-events: none; z-index: 0;
+        }
+        .glow-accent {
+            position: fixed; top: 30%; right: 10%;
+            width: 400px; height: 400px;
+            background: radial-gradient(circle, rgba(139, 92, 246, 0.1) 0%, rgba(0, 0, 0, 0) 70%);
+            pointer-events: none; z-index: 0;
+        }
+    </style>
+</head>
+<body class="text-gray-200 antialiased h-screen flex overflow-hidden">
+
+    <div class="fixed inset-0 z-0 pointer-events-none"
+         style="background: linear-gradient(105deg, #0f172a 0%, #2e1065 50%, #500724 100%);"></div>
+    <div class="circle-accent"></div>
+    <div class="glow-accent"></div>
+
+    <!-- Loading overlay -->
+    <div id="loader" class="loading-overlay">
+        <div class="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-accent-purple mb-4"></div>
+        <h2 class="text-xl font-bold text-accent-purple animate-pulse">Loading Calls Data...</h2>
+        <p id="loaderSub" class="text-sm text-gray-500 mt-2">Reading manifest</p>
+    </div>
+
+    <!-- Sidebar -->
+    <aside class="w-64 glass h-full flex-shrink-0 flex flex-col p-4 border-r border-slate-700/50 relative z-20 overflow-y-auto">
+        <a href="../index.html" class="mb-5 flex items-center gap-3 hover:opacity-80 transition-opacity">
+            <img src="../css/revibe.png" alt="Revibe Logo" class="w-12 h-12 rounded-full object-cover shadow-md">
+            <div>
+                <h1 class="text-2xl font-extrabold tracking-tighter text-white leading-none">REVIBE</h1>
+                <p class="text-[10px] text-gray-400 tracking-widest uppercase font-semibold">Calls Analytics</p>
+            </div>
+        </a>
+
+        <div class="space-y-3">
+            <!-- Date Range -->
+            <div>
+                <label class="block text-xs font-medium text-gray-400 mb-1">Date Range</label>
+                <div class="grid gap-2">
+                    <input type="date" id="dateStart"
+                           class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2 text-xs text-white focus:ring-accent-purple focus:border-accent-purple">
+                    <input type="date" id="dateEnd"
+                           class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2 text-xs text-white focus:ring-accent-purple focus:border-accent-purple">
+                </div>
+            </div>
+
+            <!-- Country -->
+            <div>
+                <label class="block text-xs font-medium text-gray-400 mb-1">Country</label>
+                <select id="countryFilter" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2 text-xs text-white">
+                    <option value="All">All Countries</option>
+                    <option value="UAE">UAE</option>
+                    <option value="KSA">KSA</option>
+                    <option value="ZA">ZA</option>
+                </select>
+            </div>
+
+            <!-- Language -->
+            <div>
+                <label class="block text-xs font-medium text-gray-400 mb-1">Language</label>
+                <select id="languageFilter" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2 text-xs text-white">
+                    <option value="All">All Languages</option>
+                    <option value="EN">English</option>
+                    <option value="AR">Arabic</option>
+                </select>
+            </div>
+
+            <!-- Queue -->
+            <div>
+                <label class="block text-xs font-medium text-gray-400 mb-1">Queue</label>
+                <select id="queueFilter" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2 text-xs text-white">
+                    <option value="All">All Queues</option>
+                </select>
+            </div>
+
+            <!-- Category -->
+            <div>
+                <label class="block text-xs font-medium text-gray-400 mb-1">Category</label>
+                <select id="categoryFilter" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2 text-xs text-white">
+                    <option value="All">All Categories</option>
+                </select>
+            </div>
+
+            <!-- Object bucket -->
+            <div>
+                <label class="block text-xs font-medium text-gray-400 mb-1">Object Bucket</label>
+                <select id="objectBucketFilter" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2 text-xs text-white">
+                    <option value="All">All Buckets</option>
+                </select>
+            </div>
+
+            <!-- Toggles -->
+            <div class="pt-2 space-y-2">
+                <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+                    <input type="checkbox" id="frictionOnly" class="accent-accent-purple">
+                    High-friction only
+                </label>
+                <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+                    <input type="checkbox" id="unresolvedOnly" class="accent-accent-purple">
+                    Unresolved only
+                </label>
+                <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
+                    <input type="checkbox" id="escalationOnly" class="accent-accent-purple">
+                    Escalation requested only
+                </label>
+            </div>
+
+            <button id="applyFiltersBtn"
+                    class="mt-4 w-full bg-accent-purple hover:bg-purple-600 text-white font-bold py-2 rounded-lg text-sm transition-colors">
+                <i class="fa-solid fa-filter mr-1"></i> Apply Filters
+            </button>
+
+            <button id="syncDataBtn"
+                    class="w-full flex items-center justify-center gap-2 text-gray-400 hover:text-white transition-colors py-2 rounded-lg bg-slate-800/50 border border-slate-700 hover:border-accent-blue/50 text-xs font-bold">
+                <i class="fa-solid fa-rotate"></i> Sync All Data
+            </button>
+        </div>
+
+        <div class="mt-auto pt-4 text-[10px] text-gray-500 space-y-1">
+            <div>Manifest: <span id="manifestGenAt">—</span></div>
+            <div>Source: <span id="manifestFileCount">—</span></div>
+        </div>
+    </aside>
+
+    <!-- Main content -->
+    <main class="flex-1 relative z-10 overflow-y-auto p-6">
+        <header class="flex items-center justify-between mb-6">
+            <div>
+                <h2 class="text-3xl font-extrabold text-white">Calls Analytics</h2>
+                <p class="text-sm text-gray-400">
+                    <span id="rowCount">—</span> calls loaded ·
+                    <span id="dateRangeLabel">—</span>
+                </p>
+            </div>
+            <div class="flex items-center gap-3">
+                <button id="aiBtn" class="px-4 py-2 rounded-lg bg-accent-blue/10 text-accent-blue border border-accent-blue/30 hover:bg-accent-blue/20 text-sm font-bold">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Call Intelligence
+                </button>
+            </div>
+        </header>
+
+        <!-- KPI row placeholder -->
+        <section id="kpiRow" class="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6"></section>
+
+        <!-- Theme explorer placeholder (the core feature) -->
+        <section id="themeExplorer" class="glass rounded-xl p-6 mb-6 min-h-[300px]">
+            <div class="text-gray-500 text-sm">Theme explorer will render here.</div>
+        </section>
+
+        <!-- Charts placeholder -->
+        <section id="chartsRow" class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6"></section>
+
+        <!-- Filtered table placeholder -->
+        <section id="tableSection" class="glass rounded-xl p-6">
+            <div class="text-gray-500 text-sm">Filtered call table will render here.</div>
+        </section>
+
+        <!-- Error/status banner -->
+        <div id="statusBanner" class="hidden fixed bottom-4 right-4 glass rounded-lg p-4 max-w-md border border-accent-yellow/50 z-30">
+            <div class="flex items-start gap-3">
+                <i class="fa-solid fa-triangle-exclamation text-accent-yellow text-lg mt-0.5"></i>
+                <div>
+                    <p id="statusBannerTitle" class="text-sm font-bold text-white">Status</p>
+                    <p id="statusBannerBody" class="text-xs text-gray-400 mt-1"></p>
+                </div>
+                <button onclick="document.getElementById('statusBanner').classList.add('hidden')" class="text-gray-400 hover:text-white ml-2">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <script src="js/data-loader.js"></script>
+    <script src="js/filter-engine.js"></script>
+    <script src="js/theme-explorer.js"></script>
+    <script src="js/call-table.js"></script>
+    <script src="js/charts.js"></script>
+    <script src="js/call-intelligence.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
