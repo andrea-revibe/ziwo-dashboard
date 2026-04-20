@@ -138,7 +138,11 @@
         $('applyFiltersBtn').addEventListener('click', applyFiltersAndRender);
         $('syncDataBtn').addEventListener('click', () => window.location.reload());
         $('aiBtn').addEventListener('click', () => {
-            window.CallIntelligence && window.CallIntelligence.open(state.filteredCalls);
+            if (!window.CallIntelligence) return;
+            window.CallIntelligence.open(state.filteredCalls, {
+                level: 'overview',
+                filterParams: readFilterParams(),
+            });
         });
     }
 
@@ -186,5 +190,5 @@
 
     document.addEventListener('DOMContentLoaded', boot);
 
-    window.__callsApp = { state, applyFiltersAndRender };
+    window.__callsApp = { state, applyFiltersAndRender, readFilterParams };
 })();

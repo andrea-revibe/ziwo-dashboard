@@ -1,10 +1,10 @@
 # Ziwo Calls Dashboard — Remaining Scope
 
-> **Status (2026-04-16):** POC shipped and deployed to GitHub Pages. Data served from Google Sheets. Local CSV files kept as parallel backup.
+> **Status (2026-04-20):** POC shipped and deployed to GitHub Pages. Data served from Google Sheets. Local CSV files kept as parallel backup.
 >
-> **Done:** scaffold, data loading (Sheets + local fallback), all 7 filters, 5 KPI cards, hierarchical theme explorer (Category → Subcategory → Qualifier Theme), paginated filtered table, single-call detail view, Calls-Over-Time + Category doughnut charts, AI modal stub (canned output), GitHub Pages deployment, Google Sheets data source.
+> **Done:** scaffold, data loading (Sheets + local fallback), 6 filters (Object Bucket removed), 5 KPI cards (Total / Unresolved % / Avg Friction / Escalation % / Avg Talk Time as m/s), category tiles on the main page, two-pane category drill-down modal (Subcategory → Qualifier Theme → calls, sortable, 10/page), paginated filtered table (desc by started_at), single-call detail view, Calls-Over-Time + Category doughnut charts (rendered above the theme section), **two-level AI insights (overview + theme) with BYO Gemini key, grounded aggregates, and localStorage cache**, GitHub Pages deployment, Google Sheets data source.
 >
-> **Next:** automate Sheets append from analytics pipeline, 3 remaining charts, real Gemini wiring, cleanup of local-only code paths.
+> **Next:** automate Sheets append from analytics pipeline, 3 remaining charts, cleanup of local-only code paths.
 
 ## Next steps (priority order)
 
@@ -20,13 +20,15 @@ Recommended approach: `gspread` (Python) with a Google Service Account. The Shee
 - **Friction vs. Subcategory** (stacked bar) — x-axis: subcategory; stacks: friction 0/1/2.
 - **Queue Misrouting** (polar area) — per `queue_intent`, show % where `queue_matches_category = No`. This is calls-specific and the most dashboard-original view.
 
-### 3. Real Gemini wiring
+### 3. ~~Real Gemini wiring~~ ✅ Shipped
 
-Replace the `buildStubSummary()` in `call-intelligence.js` with actual Gemini API calls. Pattern: `RevibeD-main/tickets/js/ticket_intelligence.js`. Key stored in `localStorage.cx_gemini_key` (shared with tickets module).
+Two-level insights live in `calls/js/ai-*.js` (aggregator / settings / gemini / cache) + `call-intelligence.js` as the view orchestrator. Overview fires from the global AI button; theme fires from a button in `category-modal.js`'s right-pane header (visible only when a qualifier theme is selected). Payloads are pre-computed aggregates; theme level adds a stratified `call_summary` sample. Results cached in localStorage by filter signature.
 
-Two prompts planned:
-- **Executive Summary** — filtered calls' summaries + intent triples → 4-paragraph markdown report.
-- **Bucket Analyst** — given a theme or subcategory, summarize recurring issues in 3–4 sentences.
+**Deferred extensions** (build if requested):
+- **Cloudflare Worker proxy** — moves the key server-side, removes per-user entry, lets you add origin allowlist + rate limits. ~20 lines.
+- **Pre-generation from the pipeline** — have `ziwo-call-analytics/` generate + push nightly reports into a JSON blob or a Sheet tab so the dashboard becomes read-only for AI output (no user-triggered cost).
+- **Follow-up chat** — turn the modal into a chat surface instead of a one-shot report. ~10× the implementation complexity.
+- **Per-call "explain this call"** — AI button on a single call row in `call_view.html` / category modal.
 
 ### 4. Cleanup after full Sheets migration
 
@@ -41,7 +43,7 @@ Once Sheets append is automated and stable:
 - **Web Worker extraction** — `filter-engine.js` already matches the worker contract. Extract if dataset grows beyond ~5k rows.
 - **IndexedDB cache** — keyed by `filename + generated_at`. Not needed at current data volumes.
 - **Firebase Auth** — gate to `@revibe.me` domain. Copy pattern from `RevibeD-main/tickets/js/firebase-service.js`.
-- **Deep-analysis cards** — 6 theme-group cards (Delivery, Cashback, Payment, Device, Warranty, Cross-channel) with drill-down modals.
+- **Deep-analysis cards** — 6 theme-group cards (Delivery, Cashback, Payment, Device, Warranty, Cross-channel). Drill-down modal pattern is now in place via `category-modal.js` and can be extended if these curated groupings are wanted in addition to the raw-category tiles.
 - **Detail view drawer** — replace `window.open` with an in-page right-side drawer for faster call flipping.
 - **Per-agent filtering** — CSV has agent columns; add sidebar filter if agent-level slicing is requested.
 

@@ -36,10 +36,15 @@ ziwo-dashboard/
 │   │   ├── app.js                 Main-thread controller, state, boot
 │   │   ├── data-loader.js         Google Sheets fetch (primary) or local CSV fallback
 │   │   ├── filter-engine.js       Pure filter + KPI aggregation
-│   │   ├── theme-explorer.js      Category → Subcategory → Qualifier Theme drill
-│   │   ├── call-table.js          Paginated filtered table
+│   │   ├── theme-explorer.js      Top-level category tiles (click → category-modal)
+│   │   ├── category-modal.js      Subcategory → Qualifier Theme → calls drill-down
+│   │   ├── call-table.js          Paginated filtered table (desc by started_at)
 │   │   ├── charts.js              Chart.js visualisations
-│   │   └── call-intelligence.js   AI modal (currently a stub)
+│   │   ├── ai-aggregator.js       Pure JS — builds compact JSON payloads for AI prompts
+│   │   ├── ai-settings.js         Gemini API key storage (localStorage) + key-entry UI
+│   │   ├── ai-gemini.js           Gemini REST wrapper + overview / theme prompt templates
+│   │   ├── ai-cache.js            LRU localStorage cache for generated reports
+│   │   └── call-intelligence.js   AI modal orchestrator (overview + theme-level reports)
 │   └── views/call_view.html       Single-call detail page (new tab)
 ├── PLAN.md                        Remaining scope + open decisions
 ├── CLAUDE.md                      Notes for future Claude Code sessions
