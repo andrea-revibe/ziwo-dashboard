@@ -50,7 +50,11 @@
     }
 
     function render(calls) {
-        lastCalls = calls || [];
+        lastCalls = (calls || []).slice().sort((a, b) => {
+            const sa = a.started_at || '';
+            const sb = b.started_at || '';
+            return sb.localeCompare(sa);
+        });
         const host = document.getElementById(HOST_ID);
         if (!host) return;
 

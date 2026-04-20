@@ -18,7 +18,7 @@
     function applyFilters(calls, f) {
         const {
             dateStart, dateEnd,
-            country, language, queue, category, objectBucket,
+            country, language, queue, category,
             frictionOnly, unresolvedOnly, escalationOnly,
         } = f;
 
@@ -30,7 +30,6 @@
             if (language && language !== 'All' && c.language !== language) return false;
             if (queue && queue !== 'All' && c.queue_name !== queue) return false;
             if (category && category !== 'All' && c.category !== category) return false;
-            if (objectBucket && objectBucket !== 'All' && c.object_bucket !== objectBucket) return false;
             if (frictionOnly && !(c.friction_score >= 1)) return false;
             if (unresolvedOnly && c.resolution !== 'No') return false;
             if (escalationOnly && c.escalation_requested !== '1') return false;
@@ -41,13 +40,14 @@
     function computeKpis(calls) {
         const total = calls.length;
         if (total === 0) {
-            return { total, unresolvedPct: 0, avgTalkTime: 0, highFrictionPct: 0, avgFriction: 0, sentimentMix: { positive: 0, neutral: 0, negative: 0 } };
+            return { total, unresolvedPct: 0, avgTalkTime: 0, highFrictionPct: 0, escalationPct: 0, avgFriction: 0, sentimentMix: { positive: 0, neutral: 0, negative: 0 } };
         }
 
         let unresolved = 0;
         let talkSum = 0;
         let talkCount = 0;
         let highFriction = 0;
+        let escalated = 0;
         let frictionSum = 0;
         let frictionCount = 0;
         const sent = { positive: 0, neutral: 0, negative: 0 };
@@ -58,6 +58,7 @@
 
         for (const c of calls) {
             if (c.resolution === 'No') unresolved++;
+            if (c.escalation_requested === '1') escalated++;
             if (typeof c.talk_time === 'number' && !isNaN(c.talk_time)) {
                 talkSum += c.talk_time;
                 talkCount++;
@@ -78,6 +79,7 @@
             avgTalkTime: talkCount ? talkSum / talkCount : 0,
             avgFriction: frictionCount ? frictionSum / frictionCount : 0,
             highFrictionPct: highFriction / total,
+            escalationPct: escalated / total,
             sentimentMix: {
                 positive: sent.positive / total,
                 neutral: sent.neutral / total,
