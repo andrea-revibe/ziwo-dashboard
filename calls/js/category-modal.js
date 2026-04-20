@@ -217,12 +217,18 @@
 
         return `
             <div class="p-4 flex flex-col h-full">
-                <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center justify-between mb-3 gap-3">
                     <div class="min-w-0">
                         <p class="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Calls</p>
                         <h4 class="text-base font-bold text-white truncate" title="${esc(state.theme)}">${esc(state.theme)}</h4>
                     </div>
-                    <span class="text-[11px] text-gray-400 whitespace-nowrap">Showing ${shown.toLocaleString()} of ${calls.length.toLocaleString()}</span>
+                    <div class="flex items-center gap-3 shrink-0">
+                        <button onclick="window.CategoryModal._openAI()"
+                            class="px-2.5 py-1 rounded bg-accent-blue/10 text-accent-blue border border-accent-blue/30 hover:bg-accent-blue/20 text-[11px] font-bold whitespace-nowrap">
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>AI Insights
+                        </button>
+                        <span class="text-[11px] text-gray-400 whitespace-nowrap">Showing ${shown.toLocaleString()} of ${calls.length.toLocaleString()}</span>
+                    </div>
                 </div>
                 <div class="overflow-y-auto flex-1 -mr-2 pr-2">
                     ${rows}
@@ -361,6 +367,24 @@
         rerender();
     }
 
+    function _openAI() {
+        if (!state.theme || !window.CallIntelligence) return;
+        const calls = themeCalls();
+        if (!calls.length) return;
+        const filterParams = (window.__callsApp && window.__callsApp.readFilterParams)
+            ? window.__callsApp.readFilterParams()
+            : {};
+        window.CallIntelligence.open(calls, {
+            level: 'theme',
+            context: {
+                category: state.category,
+                subcategory: state.subcategory,
+                theme: state.theme,
+            },
+            filterParams,
+        });
+    }
+
     window.CategoryModal = {
         open,
         close,
@@ -370,5 +394,6 @@
         _backToSubcategory,
         _setSort,
         _showMore,
+        _openAI,
     };
 })();
