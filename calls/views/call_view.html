@@ -151,7 +151,6 @@
                             ${badge('Category', call.category)}
                             ${badge('Subcategory', call.subcategory)}
                             ${badge('Qualifier Theme', call.qualifier_theme, 'purple')}
-                            ${badge('Object Bucket', call.object_bucket)}
                             ${badge('Escalation Requested', call.escalation_requested === '1' ? 'Yes' : call.escalation_requested === '0' ? 'No' : '—', call.escalation_requested === '1' ? 'red' : 'slate')}
                             ${badge('Intent (Action)', call.intent_action)}
                             ${badge('Intent (Object)', call.intent_object)}
@@ -163,8 +162,6 @@
                                 <i class="fa-solid fa-circle-info text-accent-blue"></i> Metadata
                             </h3>
                             ${badge('Queue', call.queue_name)}
-                            ${badge('Queue Intent', call.queue_intent)}
-                            ${badge('Queue Matches Category', call.queue_matches_category || (call.queue_matches_category === '' ? 'n/a' : '—'))}
                             ${badge('Country', call.country)}
                             ${badge('Language', call.language)}
                             ${badge('Agent', [call.agent_first_name, call.agent_last_name].filter(Boolean).join(' ') + (call.agent_cc_login ? ` (${call.agent_cc_login})` : ''))}

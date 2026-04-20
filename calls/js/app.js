@@ -68,7 +68,6 @@
             language: $('languageFilter').value,
             queue: $('queueFilter').value,
             category: $('categoryFilter').value,
-            objectBucket: $('objectBucketFilter').value,
             frictionOnly: $('frictionOnly').checked,
             unresolvedOnly: $('unresolvedOnly').checked,
             escalationOnly: $('escalationOnly').checked,
@@ -78,14 +77,19 @@
     function renderKpis(k) {
         const host = $('kpiRow');
         const pct = (x) => `${(x * 100).toFixed(1)}%`;
-        const sec = (x) => `${Math.round(x)}s`;
+        const mmss = (x) => {
+            const total = Math.round(x || 0);
+            const m = Math.floor(total / 60);
+            const s = total % 60;
+            return `${m}m ${s.toString().padStart(2, '0')}s`;
+        };
 
         const cards = [
             { label: 'Total Calls', value: k.total.toLocaleString(), accent: 'purple', icon: 'fa-phone-volume' },
             { label: 'Unresolved Rate', value: pct(k.unresolvedPct), accent: 'red', icon: 'fa-triangle-exclamation' },
             { label: 'Avg Friction', value: k.avgFriction.toFixed(2), accent: 'yellow', icon: 'fa-gauge-high' },
-            { label: 'High-Friction %', value: pct(k.highFrictionPct), accent: 'yellow', icon: 'fa-fire' },
-            { label: 'Avg Talk Time', value: sec(k.avgTalkTime), accent: 'blue', icon: 'fa-stopwatch' },
+            { label: 'Escalation %', value: pct(k.escalationPct), accent: 'yellow', icon: 'fa-arrow-up-right-dots' },
+            { label: 'Avg Talk Time', value: mmss(k.avgTalkTime), accent: 'blue', icon: 'fa-stopwatch' },
         ];
 
         host.innerHTML = cards.map((c) => `
@@ -152,7 +156,6 @@
 
             populateSelect('queueFilter', uniqueValues(calls, 'queue_name'));
             populateSelect('categoryFilter', uniqueValues(calls, 'category'));
-            populateSelect('objectBucketFilter', uniqueValues(calls, 'object_bucket'));
 
             // Default date range to manifest extent.
             if (manifest) {
