@@ -22,12 +22,13 @@ Turn the structured metrics below into a concise, actionable report for operatio
 
 GROUNDING RULES (non-negotiable):
 - Every claim must trace to a number in the JSON payload. Do NOT invent counts, percentages, categories, or themes.
-- When quoting numbers, use the payload values verbatim (already rounded). Example: "14.2% unresolved", "avg friction 1.32".
+- When quoting numbers, use the payload values verbatim (already rounded). Example: "14.2% unresolved, 8.3% partial", "avg friction 1.95".
+- Resolution is three-valued: Yes / Partial / No. unresolved_pct counts only "No"; partial_pct is reported separately. Treat Partial as a distinct signal, not a softer "No".
 - If by_country is null, OMIT the "Country Differences" section entirely.
 - If by_country has 2–3 countries, do explicit pairwise comparisons (e.g. "UAE escalation is 2× KSA's").
 - If by_country has 4+ countries, flag outliers against the mean instead of pairwise.
 - Tone thresholds:
-  - friction: 0–0.7 low, 0.7–1.3 medium, ≥1.3 high
+  - friction (0–3 scale): <1.05 low, 1.05–1.95 medium, ≥1.95 high
   - unresolved: <20% low, 20–50% medium, >50% high
   - escalation: <5% low, 5–10% medium, >10% high
 
@@ -57,7 +58,8 @@ GROUNDING RULES (non-negotiable):
 - Every claim must trace to either a number in the JSON or a pattern visible across at least 2 of the sample_calls.
 - Do NOT invent counts, percentages, or themes not in the payload.
 - Quote short phrases from sample_calls (≤8 words, in "quotes") when illustrating a pain point.
-- sample_calls is a stratified sample (oversampled for unresolved + friction=2). Treat it as representative of pain points, not of the full distribution.
+- sample_calls is a stratified sample (oversampled for unresolved + partial + friction=3). Treat it as representative of pain points, not of the full distribution.
+- friction_score is on a 0–3 scale. When a sample call has resolution="Partial", partial_reason explains why it was only partially resolved — use it to characterize partial-resolution patterns distinctly from unresolved ones.
 
 OUTPUT FORMAT (markdown, no preamble, no JSON, no code blocks):
 

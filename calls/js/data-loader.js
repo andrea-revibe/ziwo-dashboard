@@ -36,7 +36,7 @@
     }
 
     function coerceRow(r) {
-        // Numeric fields: duration, talk_time, ring_time are seconds; friction_score is 0–2.
+        // Numeric fields: duration, talk_time, ring_time are seconds; friction_score is 0–3.
         return {
             ...r,
             duration: r.duration === '' || r.duration == null ? null : Number(r.duration),

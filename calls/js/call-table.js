@@ -34,7 +34,7 @@
 
     function frictionBadge(f) {
         if (f == null) return '<span class="text-gray-500">—</span>';
-        const tone = f === 2 ? 'red' : f === 1 ? 'yellow' : 'green';
+        const tone = f >= 3 ? 'red' : f >= 1 ? 'yellow' : 'green';
         return `<span class="px-1.5 py-0.5 rounded bg-accent-${tone}/20 text-accent-${tone} font-bold text-[10px]">${f}</span>`;
     }
 
@@ -81,6 +81,7 @@
                 <td class="px-3 py-2 text-[11px] text-center">
                     ${c.resolution === 'No'
                         ? '<span class="text-accent-red font-bold">No</span>'
+                        : c.resolution === 'Partial' ? '<span class="text-accent-yellow font-bold">Partial</span>'
                         : c.resolution === 'Yes' ? '<span class="text-accent-green">Yes</span>' : '<span class="text-gray-500">—</span>'}
                 </td>
                 <td class="px-3 py-2 text-center">${frictionBadge(c.friction_score)}</td>

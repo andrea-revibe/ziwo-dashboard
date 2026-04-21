@@ -39,7 +39,7 @@ State lives in `app.js` under `state = { manifest, calls, filteredCalls, kpiData
 - **No Web Worker.** With ~178 rows/day the overhead dwarfs any benefit. `filter-engine.js` matches the worker's input/output contract so extraction is trivial if the dataset grows.
 - **No IndexedDB cache.** Reload is fast enough. The plan's `filename + generated_at` cache key is still the right approach when it lands.
 - **Charts: 2 of 5 built.** Calls-over-time (line) + Category distribution (doughnut). Deferred: themes bar, friction-vs-subcategory stacked bar, queue misrouting polar.
-- **AI wiring shipped.** Two-level Gemini integration: overview (global button) and theme (CategoryModal button, visible only when a qualifier theme is selected). Aggregator pre-computes KPI JSON so the model narrates rather than counts — keeps payloads under ~20KB and hallucination near zero. Theme level adds a stratified sample of up to 40 `call_summary` strings (oversampled for unresolved + friction=2). BYO Gemini key in `localStorage.cx_gemini_key`; results cached per filter signature. Deferred: follow-up chat, per-call "explain this call", Cloudflare Worker proxy, scheduled pre-generation from the analytics pipeline.
+- **AI wiring shipped.** Two-level Gemini integration: overview (global button) and theme (CategoryModal button, visible only when a qualifier theme is selected). Aggregator pre-computes KPI JSON (including `partial_pct` alongside `unresolved_pct`) so the model narrates rather than counts — keeps payloads under ~20KB and hallucination near zero. Theme level adds a stratified sample of up to 40 `call_summary` strings (oversampled for unresolved + partial + friction=3) and includes `partial_reason` on Partial-resolved rows. BYO Gemini key in `localStorage.cx_gemini_key`; results cached per filter signature. Deferred: follow-up chat, per-call "explain this call", Cloudflare Worker proxy, scheduled pre-generation from the analytics pipeline.
 - **No auth, no Firebase.** Public GitHub Pages site. Auth deferred until team rollout is requested.
 
 ## Data
@@ -52,20 +52,22 @@ State lives in `app.js` under `state = { manifest, calls, filteredCalls, kpiData
 
 Key columns that drive the dashboard:
 - `category` / `subcategory` / `qualifier_theme` — the three-level taxonomy. **The primary insight surface** — exposed via the category-modal drill-down.
-- `friction_score` (0–2) — replaces CSAT; 2 = high friction.
+- `friction_score` (0–3) — replaces CSAT. Resolution contributes (Partial = +1, No = +2) to the score. Two "high friction" thresholds live in the code and do NOT match on purpose: the **KPI / tile / AI priority-pool** cutoff is `>= 3` (the max, rare), while the **"High-friction only" sidebar checkbox** filters `>= 2` (includes the meaningful-friction bucket so the filter actually returns useful volume).
 - `escalation_requested` ('0'/'1' as string) — drives the Escalation % KPI and the per-card escalation chip in the modal.
-- `resolution` (Yes / No) — drives Unresolved KPI + filter.
+- `resolution` (Yes / Partial / No) — drives the Unresolved KPI (strictly `No`), a separate Partial % stat on tiles/modal, and the 3-way Resolution filter. Partial never counts as unresolved.
+- `partial_reason` — free-text, non-empty only when `resolution === 'Partial'`. Shown in `call_view.html` and included on `Partial` rows in the AI theme prompt's sample.
 - `sentiment` — 5-way: Satisfied, Neutral, Inquisitive, Frustrated, Angry.
-- `order_number` — shown on a call row in the modal only when non-empty.
+- `order_number` — comma-separated list of one or more order IDs. Rendered as individual chips in `call_view.html` Metadata and in the category-modal call row.
 - `queue_intent` + `queue_matches_category` — misrouting signal; present in the CSV but **not displayed** on the dashboard or in `call_view.html`. The queue-misrouting chart is the remaining calls-specific chart planned but not built yet.
 - `intent_action` / `intent_object` / `intent_qualifier` — three-part intent triple.
-- `call_summary` — per-call narrative text. Consumed by the theme-level AI prompt (stratified sample, oversampled for unresolved + friction=2, capped at 400 chars each). Not otherwise surfaced on the dashboard.
+- `call_summary` — per-call narrative text. Consumed by the theme-level AI prompt (stratified sample, oversampled for unresolved + partial + friction=3, capped at 400 chars each). Not otherwise surfaced on the dashboard.
 - `country` — currently UAE / KSA / ZA. Drives the cross-country comparison section in the overview-level AI report, but **only when** the country filter is "All" **and** ≥2 countries are present in the filtered slice.
 
 Tone thresholds (used by tile cards and modal cards):
-- Avg friction: green < 0.7, yellow < 1.3, red ≥ 1.3
+- Avg friction (0–3 scale): green < 1.05, yellow < 1.95, red ≥ 1.95
 - Unresolved %: green < 20%, yellow 20–50%, red > 50%
 - Escalation %: green < 5%, yellow 5–10%, red > 10%
+- Partial % has no calibrated tone threshold yet — rendered in neutral gray beside Unresolved.
 
 ## Gotchas (learned the hard way)
 

@@ -30,20 +30,21 @@
         const n = calls.length;
         if (n === 0) {
             return {
-                n: 0, unresolved_pct: 0, avg_friction: 0,
+                n: 0, unresolved_pct: 0, partial_pct: 0, avg_friction: 0,
                 escalation_pct: 0, high_friction_pct: 0, sentiment_dist: {},
             };
         }
-        let unresolved = 0, escalated = 0, highFriction = 0;
+        let unresolved = 0, partial = 0, escalated = 0, highFriction = 0;
         let fSum = 0, fCount = 0;
         const sent = {};
         for (const c of calls) {
             if (c.resolution === 'No') unresolved++;
+            else if (c.resolution === 'Partial') partial++;
             if (c.escalation_requested === '1') escalated++;
             if (typeof c.friction_score === 'number' && !isNaN(c.friction_score)) {
                 fSum += c.friction_score;
                 fCount++;
-                if (c.friction_score >= 2) highFriction++;
+                if (c.friction_score >= 3) highFriction++;
             }
             const s = c.sentiment || 'Unknown';
             sent[s] = (sent[s] || 0) + 1;
@@ -53,6 +54,7 @@
         return {
             n,
             unresolved_pct: round(unresolved / n, 3),
+            partial_pct: round(partial / n, 3),
             avg_friction: round(fCount ? fSum / fCount : 0, 2),
             escalation_pct: round(escalated / n, 3),
             high_friction_pct: round(highFriction / n, 3),
@@ -94,9 +96,9 @@
             language: filterParams.language || 'All',
             queue: filterParams.queue || 'All',
             category: filterParams.category || 'All',
+            resolution: filterParams.resolution || 'All',
             flags: {
                 friction_only: !!filterParams.frictionOnly,
-                unresolved_only: !!filterParams.unresolvedOnly,
                 escalation_only: !!filterParams.escalationOnly,
             },
             n_calls: calls.length,
@@ -124,6 +126,7 @@
                             n: m.n,
                             share_pct: round(m.n / calls.length, 3),
                             unresolved_pct: m.unresolved_pct,
+                            partial_pct: m.partial_pct,
                             avg_friction: m.avg_friction,
                             escalation_pct: m.escalation_pct,
                             sentiment_dist: m.sentiment_dist,
@@ -149,6 +152,7 @@
                         share_pct: round(sl.length / list.length, 3),
                         avg_friction: sm.avg_friction,
                         unresolved_pct: sm.unresolved_pct,
+                        partial_pct: sm.partial_pct,
                     };
                 })
                 .sort((a, b) => b.n - a.n)
@@ -163,6 +167,7 @@
                         n: tl.length,
                         share_pct: round(tl.length / list.length, 3),
                         unresolved_pct: tm.unresolved_pct,
+                        partial_pct: tm.partial_pct,
                         avg_friction: tm.avg_friction,
                         escalation_pct: tm.escalation_pct,
                     };
@@ -175,6 +180,7 @@
                 n: m.n,
                 share_pct: round(m.n / calls.length, 3),
                 unresolved_pct: m.unresolved_pct,
+                partial_pct: m.partial_pct,
                 avg_friction: m.avg_friction,
                 escalation_pct: m.escalation_pct,
                 sentiment_dist: m.sentiment_dist,
@@ -188,6 +194,7 @@
             kpis: {
                 n: totals.n,
                 unresolved_pct: totals.unresolved_pct,
+                partial_pct: totals.partial_pct,
                 avg_friction: totals.avg_friction,
                 escalation_pct: totals.escalation_pct,
                 high_friction_pct: totals.high_friction_pct,
@@ -203,11 +210,11 @@
     function stratifiedSample(calls, max) {
         if (calls.length <= max) return calls.slice();
 
-        // Priority pool: unresolved OR high friction (score = 2).
+        // Priority pool: unresolved OR partially resolved OR max friction (score = 3).
         const priority = [];
         const others = [];
         for (const c of calls) {
-            if (c.resolution === 'No' || c.friction_score === 2) priority.push(c);
+            if (c.resolution === 'No' || c.resolution === 'Partial' || c.friction_score === 3) priority.push(c);
             else others.push(c);
         }
 
@@ -257,6 +264,7 @@
             call_summary: truncate(c.call_summary, SUMMARY_CAP),
             friction_score: c.friction_score,
             resolution: c.resolution || '',
+            partial_reason: c.resolution === 'Partial' ? truncate(c.partial_reason, SUMMARY_CAP) : '',
             escalation_requested: c.escalation_requested === '1',
             sentiment: c.sentiment || '',
             country: c.country || '',
@@ -276,6 +284,7 @@
             },
             kpis: {
                 unresolved_pct: m.unresolved_pct,
+                partial_pct: m.partial_pct,
                 avg_friction: m.avg_friction,
                 escalation_pct: m.escalation_pct,
                 high_friction_pct: m.high_friction_pct,
@@ -298,7 +307,7 @@
             filterParams.queue || 'All',
             filterParams.category || 'All',
             filterParams.frictionOnly ? '1' : '0',
-            filterParams.unresolvedOnly ? '1' : '0',
+            filterParams.resolution || 'All',
             filterParams.escalationOnly ? '1' : '0',
         ];
         if (context) {

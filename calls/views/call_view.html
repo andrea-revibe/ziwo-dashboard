@@ -93,6 +93,20 @@
                 `;
             }
 
+            function ordersRow(raw) {
+                const parts = String(raw || '').split(',').map((s) => s.trim()).filter(Boolean);
+                if (parts.length === 0) return badge('Orders', '—');
+                const chips = parts
+                    .map((p) => `<span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-800 text-gray-300 font-mono">${esc(p)}</span>`)
+                    .join(' ');
+                return `
+                    <div class="flex items-center justify-between py-1.5 border-b border-slate-700/30 last:border-b-0 gap-2 flex-wrap">
+                        <span class="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">Orders</span>
+                        <div class="flex flex-wrap gap-1 justify-end">${chips}</div>
+                    </div>
+                `;
+            }
+
             function sentimentTone(s) {
                 if (s === 'Satisfied') return 'green';
                 if (s === 'Frustrated' || s === 'Angry') return 'red';
@@ -118,8 +132,8 @@
             }
 
             function render(call) {
-                const frictionTone = call.friction_score >= 2 ? 'red' : call.friction_score >= 1 ? 'yellow' : 'green';
-                const resolutionTone = call.resolution === 'No' ? 'red' : 'green';
+                const frictionTone = call.friction_score >= 3 ? 'red' : call.friction_score >= 1 ? 'yellow' : 'green';
+                const resolutionTone = call.resolution === 'No' ? 'red' : call.resolution === 'Partial' ? 'yellow' : 'green';
 
                 const html = `
                     <div class="glass rounded-xl p-6">
@@ -131,10 +145,10 @@
                             </div>
                             <div class="flex gap-2 flex-wrap">
                                 <span class="px-3 py-1.5 rounded-lg bg-accent-${frictionTone}/20 text-accent-${frictionTone} text-xs font-bold">
-                                    Friction ${call.friction_score != null ? call.friction_score : '—'}/2
+                                    Friction ${call.friction_score != null ? call.friction_score : '—'}/3
                                 </span>
                                 <span class="px-3 py-1.5 rounded-lg bg-accent-${resolutionTone}/20 text-accent-${resolutionTone} text-xs font-bold">
-                                    ${call.resolution === 'No' ? 'Unresolved' : call.resolution === 'Yes' ? 'Resolved' : 'Unknown'}
+                                    ${call.resolution === 'No' ? 'Unresolved' : call.resolution === 'Partial' ? 'Partially resolved' : call.resolution === 'Yes' ? 'Resolved' : 'Unknown'}
                                 </span>
                                 <span class="px-3 py-1.5 rounded-lg bg-accent-${sentimentTone(call.sentiment)}/20 text-accent-${sentimentTone(call.sentiment)} text-xs font-bold">
                                     ${esc(call.sentiment || '—')}
@@ -165,11 +179,21 @@
                             ${badge('Country', call.country)}
                             ${badge('Language', call.language)}
                             ${badge('Agent', [call.agent_first_name, call.agent_last_name].filter(Boolean).join(' ') + (call.agent_cc_login ? ` (${call.agent_cc_login})` : ''))}
+                            ${ordersRow(call.order_number)}
                             ${badge('Duration', fmtDuration(call.duration))}
                             ${badge('Talk Time', fmtDuration(call.talk_time))}
                             ${badge('Ring Time', fmtDuration(call.ring_time))}
                         </div>
                     </div>
+
+                    ${call.resolution === 'Partial' && call.partial_reason ? `
+                    <div class="glass rounded-xl p-5 border-l-4 border-accent-yellow">
+                        <h3 class="text-sm font-bold text-white mb-2 flex items-center gap-2">
+                            <i class="fa-solid fa-circle-half-stroke text-accent-yellow"></i> Why partial
+                        </h3>
+                        <p class="text-sm text-gray-300 leading-relaxed">${esc(call.partial_reason)}</p>
+                    </div>
+                    ` : ''}
 
                     <div class="glass rounded-xl p-5">
                         <h3 class="text-sm font-bold text-white mb-3 flex items-center gap-2">

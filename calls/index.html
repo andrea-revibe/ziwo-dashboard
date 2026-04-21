@@ -134,15 +134,22 @@
                 </select>
             </div>
 
+            <!-- Resolution -->
+            <div>
+                <label class="block text-xs font-medium text-gray-400 mb-1">Resolution</label>
+                <select id="resolutionFilter" class="w-full bg-slate-800 border border-slate-600 rounded-lg p-2 text-xs text-white">
+                    <option value="All">All</option>
+                    <option value="Yes">Yes</option>
+                    <option value="Partial">Partial</option>
+                    <option value="No">No</option>
+                </select>
+            </div>
+
             <!-- Toggles -->
             <div class="pt-2 space-y-2">
                 <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
                     <input type="checkbox" id="frictionOnly" class="accent-accent-purple">
                     High-friction only
-                </label>
-                <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
-                    <input type="checkbox" id="unresolvedOnly" class="accent-accent-purple">
-                    Unresolved only
                 </label>
                 <label class="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
                     <input type="checkbox" id="escalationOnly" class="accent-accent-purple">

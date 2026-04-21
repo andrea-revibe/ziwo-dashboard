@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-04-17T09:11:34+00:00",
+  "generated_at": "2026-04-20T14:52:02Z",
   "min_date": "2026-04-09",
   "max_date": "2026-04-10",
   "files": [
@@ -7,12 +7,12 @@
       "filename": "calls_2026-04-09.csv",
       "date": "2026-04-09",
       "row_count": 340,
-      "size_kb": 2332
+      "size_kb": 2330
     },
     {
       "filename": "calls_2026-04-10.csv",
       "date": "2026-04-10",
-      "row_count": 178,
+      "row_count": 177,
       "size_kb": 1381
     }
   ]

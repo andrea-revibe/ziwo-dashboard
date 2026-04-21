@@ -17,7 +17,7 @@ Recommended approach: `gspread` (Python) with a Google Service Account. The Shee
 ### 2. Remaining charts (3 of 5)
 
 - **Top Themes** (horizontal bar) — `qualifier_theme` sorted by frequency, top 10.
-- **Friction vs. Subcategory** (stacked bar) — x-axis: subcategory; stacks: friction 0/1/2.
+- **Friction vs. Subcategory** (stacked bar) — x-axis: subcategory; stacks: friction 0/1/2/3.
 - **Queue Misrouting** (polar area) — per `queue_intent`, show % where `queue_matches_category = No`. This is calls-specific and the most dashboard-original view.
 
 ### 3. ~~Real Gemini wiring~~ ✅ Shipped

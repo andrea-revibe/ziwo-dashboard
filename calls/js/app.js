@@ -69,7 +69,7 @@
             queue: $('queueFilter').value,
             category: $('categoryFilter').value,
             frictionOnly: $('frictionOnly').checked,
-            unresolvedOnly: $('unresolvedOnly').checked,
+            resolution: $('resolutionFilter').value,
             escalationOnly: $('escalationOnly').checked,
         };
     }

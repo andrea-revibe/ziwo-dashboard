@@ -23,24 +23,27 @@
 
     function metrics(calls) {
         const count = calls.length;
-        if (count === 0) return { count: 0, unresolvedPct: 0, avgFriction: 0, highFrictionPct: 0, escalationPct: 0 };
+        if (count === 0) return { count: 0, unresolvedPct: 0, partialPct: 0, avgFriction: 0, highFrictionPct: 0, escalationPct: 0 };
         let unresolved = 0;
+        let partial = 0;
         let fSum = 0;
         let fCount = 0;
         let high = 0;
         let escalated = 0;
         for (const c of calls) {
             if (c.resolution === 'No') unresolved++;
+            else if (c.resolution === 'Partial') partial++;
             if (c.escalation_requested === '1') escalated++;
             if (typeof c.friction_score === 'number' && !isNaN(c.friction_score)) {
                 fSum += c.friction_score;
                 fCount++;
-                if (c.friction_score >= 2) high++;
+                if (c.friction_score >= 3) high++;
             }
         }
         return {
             count,
             unresolvedPct: unresolved / count,
+            partialPct: partial / count,
             avgFriction: fCount ? fSum / fCount : 0,
             highFrictionPct: high / count,
             escalationPct: escalated / count,
@@ -48,8 +51,8 @@
     }
 
     function frictionTone(avg) {
-        if (avg >= 1.3) return 'red';
-        if (avg >= 0.7) return 'yellow';
+        if (avg >= 1.95) return 'red';
+        if (avg >= 1.05) return 'yellow';
         return 'green';
     }
 
@@ -90,7 +93,7 @@
 
     function renderCard(name, m, parentCount) {
         const tone = frictionTone(m.avgFriction);
-        const frictionBarPct = Math.min(100, (m.avgFriction / 2) * 100);
+        const frictionBarPct = Math.min(100, (m.avgFriction / 3) * 100);
         const shareOfParent = parentCount > 0 ? m.count / parentCount : 0;
         const safeName = esc(name).replace(/'/g, "\\'");
 
@@ -117,7 +120,7 @@
                     <div>
                         <div class="flex items-center justify-between text-[10px] mb-0.5">
                             <span class="text-gray-400">Avg Friction</span>
-                            <span class="text-accent-${tone} font-bold">${m.avgFriction.toFixed(2)} / 2</span>
+                            <span class="text-accent-${tone} font-bold">${m.avgFriction.toFixed(2)} / 3</span>
                         </div>
                         <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden">
                             <div class="h-full bg-accent-${tone}" style="width: ${frictionBarPct}%"></div>
@@ -125,7 +128,10 @@
                     </div>
                     <div class="flex items-center justify-between text-[10px]">
                         <span class="text-gray-400">Unresolved</span>
-                        <span class="text-accent-${unresolvedTone(m.unresolvedPct)} font-bold">${pct(m.unresolvedPct)}</span>
+                        <span>
+                            <span class="text-accent-${unresolvedTone(m.unresolvedPct)} font-bold">${pct(m.unresolvedPct)}</span>
+                            <span class="text-gray-500"> · ${pct(m.partialPct)} partial</span>
+                        </span>
                     </div>
                     <div class="flex items-center justify-between text-[10px]">
                         <span class="text-gray-400">Escalation Requested</span>
