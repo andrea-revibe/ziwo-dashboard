@@ -36,7 +36,7 @@
 
     function frictionBadge(f) {
         if (f == null) return '<span class="text-gray-500">—</span>';
-        const tone = f === 2 ? 'red' : f === 1 ? 'yellow' : 'green';
+        const tone = f >= 3 ? 'red' : f >= 1 ? 'yellow' : 'green';
         return `<span class="px-1.5 py-0.5 rounded bg-accent-${tone}/20 text-accent-${tone} font-bold text-[10px]">${f}</span>`;
     }
 
@@ -78,7 +78,7 @@
         const tone = window.ThemeExplorer.frictionTone(m.avgFriction);
         const escTone = window.ThemeExplorer.escalationTone(m.escalationPct);
         const unresolvedTone = window.ThemeExplorer.unresolvedTone(m.unresolvedPct);
-        const frictionBarPct = Math.min(100, (m.avgFriction / 2) * 100);
+        const frictionBarPct = Math.min(100, (m.avgFriction / 3) * 100);
         const share = parentCount > 0 ? m.count / parentCount : 0;
         const safeName = attrEscape(name);
         const onClick = state.subcategory == null
@@ -108,14 +108,17 @@
                     </div>
                     <div class="flex items-center justify-between text-[10px] mb-0.5">
                         <span class="text-gray-400">Avg Friction</span>
-                        <span class="text-accent-${tone} font-bold">${m.avgFriction.toFixed(2)} / 2</span>
+                        <span class="text-accent-${tone} font-bold">${m.avgFriction.toFixed(2)} / 3</span>
                     </div>
                     <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden mb-1.5">
                         <div class="h-full bg-accent-${tone}" style="width: ${frictionBarPct}%"></div>
                     </div>
                     <div class="flex items-center justify-between text-[10px]">
                         <span class="text-gray-400">Unresolved</span>
-                        <span class="text-accent-${unresolvedTone} font-bold">${pct(m.unresolvedPct)}</span>
+                        <span>
+                            <span class="text-accent-${unresolvedTone} font-bold">${pct(m.unresolvedPct)}</span>
+                            <span class="text-gray-500"> · ${pct(m.partialPct)} partial</span>
+                        </span>
                     </div>
                 </div>
             </div>
@@ -172,7 +175,8 @@
         const sentiment = esc(c.sentiment || '—');
         const escalation = c.escalation_requested === '1' ? 'Yes' : c.escalation_requested === '0' ? 'No' : '—';
         const escalationCls = c.escalation_requested === '1' ? 'text-accent-red font-bold' : 'text-gray-400';
-        const hasOrder = c.order_number && String(c.order_number).trim() !== '';
+        const orderParts = String(c.order_number || '').split(',').map((s) => s.trim()).filter(Boolean);
+        const hasOrder = orderParts.length > 0;
 
         return `
             <div class="glass rounded-lg p-3 border border-slate-700/50 hover:border-accent-purple/60 cursor-pointer transition-all mb-2"
@@ -185,7 +189,7 @@
                     <span><span class="text-gray-500">Sentiment:</span> <span class="text-accent-${sentimentTone(c.sentiment)} font-semibold">${sentiment}</span></span>
                     <span><span class="text-gray-500">Friction:</span> ${frictionBadge(c.friction_score)}</span>
                     <span><span class="text-gray-500">Escalation:</span> <span class="${escalationCls}">${escalation}</span></span>
-                    ${hasOrder ? `<span><span class="text-gray-500">Order:</span> <span class="text-white font-mono">${esc(c.order_number)}</span></span>` : ''}
+                    ${hasOrder ? `<span><span class="text-gray-500">${orderParts.length > 1 ? 'Orders' : 'Order'}:</span> ${orderParts.map((p) => `<span class="text-white font-mono mr-1">${esc(p)}</span>`).join('')}</span>` : ''}
                 </div>
             </div>
         `;
