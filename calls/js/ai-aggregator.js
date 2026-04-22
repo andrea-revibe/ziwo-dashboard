@@ -18,6 +18,10 @@
     const MAX_SAMPLE_CALLS = 40;
     const SUMMARY_CAP = 400;
 
+    // Problem pool thresholds (theme-level fact-based clustering).
+    const MIN_POOL_FOR_CLUSTERING = 10;
+    const MAX_POOL = 500;
+
     // ---- Helpers ----
 
     function round(n, digits) {
@@ -83,6 +87,72 @@
         if (!s) return '';
         const t = String(s);
         return t.length > max ? t.slice(0, max) + '…' : t;
+    }
+
+    function shuffle(arr) {
+        const a = arr.slice();
+        for (let i = a.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+    }
+
+    // ---- Problem pool (theme-level fact-based clustering) ----
+    //
+    // Returns { pool, poolSize, skipReason } where:
+    //   pool        — calls to send to the clustering step (capped at MAX_POOL).
+    //   poolSize    — size BEFORE the cap (so callers can surface "sampled 500 of 842").
+    //   skipReason  — 'insufficient-evidence' when poolSize < MIN_POOL_FOR_CLUSTERING; else null.
+    //
+    // A call is in-pool when resolution is No/Partial OR friction_score >= 2.
+    // When poolSize > MAX_POOL, sample stratified by severity bucket:
+    //   no (resolution=No) > partial (resolution=Partial) > f3 (friction=3) > f2 (friction=2).
+    // Each call is assigned to exactly one bucket (worst signal wins).
+    function buildProblemPool(themeCalls) {
+        const pool = (themeCalls || []).filter((c) => {
+            if (c.resolution === 'No' || c.resolution === 'Partial') return true;
+            return typeof c.friction_score === 'number' && c.friction_score >= 2;
+        });
+        const poolSize = pool.length;
+
+        if (poolSize < MIN_POOL_FOR_CLUSTERING) {
+            return { pool: [], poolSize, skipReason: 'insufficient-evidence' };
+        }
+        if (poolSize <= MAX_POOL) {
+            return { pool, poolSize, skipReason: null };
+        }
+
+        const strata = { no: [], partial: [], f3: [], f2: [] };
+        for (const c of pool) {
+            if (c.resolution === 'No') strata.no.push(c);
+            else if (c.resolution === 'Partial') strata.partial.push(c);
+            else if (c.friction_score === 3) strata.f3.push(c);
+            else strata.f2.push(c);
+        }
+
+        const sampled = [];
+        const seen = new Set();
+        for (const key of Object.keys(strata)) {
+            const s = strata[key];
+            if (!s.length) continue;
+            const take = Math.round((s.length / poolSize) * MAX_POOL);
+            for (const c of shuffle(s).slice(0, take)) {
+                sampled.push(c);
+                seen.add(c.call_id);
+            }
+        }
+
+        if (sampled.length > MAX_POOL) {
+            sampled.length = MAX_POOL;
+        } else if (sampled.length < MAX_POOL) {
+            const leftover = pool.filter((c) => !seen.has(c.call_id));
+            for (const c of shuffle(leftover).slice(0, MAX_POOL - sampled.length)) {
+                sampled.push(c);
+            }
+        }
+
+        return { pool: sampled, poolSize, skipReason: null };
     }
 
     // ---- Overview payload ----
@@ -218,15 +288,6 @@
             else others.push(c);
         }
 
-        function shuffle(arr) {
-            const a = arr.slice();
-            for (let i = a.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [a[i], a[j]] = [a[j], a[i]];
-            }
-            return a;
-        }
-
         if (priority.length >= max) return shuffle(priority).slice(0, max);
         const filler = shuffle(others).slice(0, max - priority.length);
         return priority.concat(filler);
@@ -319,6 +380,7 @@
     window.AIAggregator = {
         buildOverviewPayload,
         buildThemePayload,
+        buildProblemPool,
         filterSignature,
     };
 })();
