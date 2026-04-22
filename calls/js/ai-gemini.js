@@ -2,10 +2,9 @@
 // Called directly from the browser with the user's BYO key.
 //
 // Public API:
-//   AIGemini.generateOverview(payload, apiKey, opts)      → Promise<markdown string>
-//   AIGemini.generateTheme(payload, apiKey, opts)         → Promise<markdown string>   (legacy sample-based)
-//   AIGemini.clusterProblemPool(payload, apiKey, opts)    → Promise<{ clusters: [...] }>
-//   AIGemini.generateThemeNarrative(payload, apiKey, opts) → Promise<markdown string>   (cluster-driven)
+//   AIGemini.generateOverview(payload, apiKey, opts)       → Promise<markdown string>
+//   AIGemini.clusterProblemPool(payload, apiKey, opts)     → Promise<{ clusters: [...] }>
+//   AIGemini.generateThemeNarrative(payload, apiKey, opts) → Promise<markdown string>
 //
 // opts.model (default GEMINI_MODEL), opts.signal (AbortSignal), opts.maxAttempts.
 
@@ -135,35 +134,6 @@ One bullet per cluster, in order. Format each bullet exactly as:
 
 ## Recommended Resolutions
 2–3 bullets. Each a concrete operational step (process, training, product fix, routing, script change) tied to the highest-impact cluster(s). Keep under 25 words each. Do not restate a KPI.
-
-DATA:
-${JSON.stringify(payload)}
-`.trim();
-
-    const THEME_PROMPT = (payload) => `
-You are a senior customer-experience analyst reviewing a specific call-theme slice for Revibe.
-Turn the structured metrics + sampled call summaries below into a deep-dive report for operations leads.
-
-GROUNDING RULES (non-negotiable):
-- Every claim must trace to either a number in the JSON or a pattern visible across at least 2 of the sample_calls.
-- Do NOT invent counts, percentages, or themes not in the payload.
-- Quote short phrases from sample_calls (≤8 words, in "quotes") when illustrating a pain point.
-- sample_calls is a stratified sample (oversampled for unresolved + partial + friction=3). Treat it as representative of pain points, not of the full distribution.
-- friction_score is on a 0–3 scale. When a sample call has resolution="Partial", partial_reason explains why it was only partially resolved — use it to characterize partial-resolution patterns distinctly from unresolved ones.
-
-OUTPUT FORMAT (markdown, no preamble, no JSON, no code blocks):
-
-## Context
-One sentence naming the category / subcategory / theme and the slice size.
-
-## Key Issues
-3–5 bullets. Each is a recurring customer pain point grounded in the sample_calls and intent_distribution. Lead with a **short label** then a one-sentence description with a quoted phrase where it helps.
-
-## Likely Root Causes
-2–3 bullets. Infer from the intent triples + sample patterns. Be specific; avoid platitudes.
-
-## Recommended Resolutions
-2–3 bullets. Each a concrete action (process, training, product fix, routing, script change). Keep under 25 words each.
 
 DATA:
 ${JSON.stringify(payload)}
@@ -320,10 +290,6 @@ ${JSON.stringify(payload)}
         return callGemini(OVERVIEW_PROMPT(payload), apiKey, opts);
     }
 
-    function generateTheme(payload, apiKey, opts) {
-        return callGemini(THEME_PROMPT(payload), apiKey, opts);
-    }
-
     function clusterProblemPool(payload, apiKey, opts) {
         return callGeminiStructured(CLUSTER_PROMPT(payload), CLUSTER_RESPONSE_SCHEMA, apiKey, opts);
     }
@@ -334,7 +300,6 @@ ${JSON.stringify(payload)}
 
     window.AIGemini = {
         generateOverview,
-        generateTheme,
         clusterProblemPool,
         generateThemeNarrative,
         GEMINI_MODEL,

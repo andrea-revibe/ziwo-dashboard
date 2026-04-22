@@ -1,11 +1,17 @@
-// AI-insights modal — orchestrates views (key-entry / loading / result / error).
+// AI-insights modal — orchestrates views across two Gemini calls at theme level.
 //
 // Public API: CallIntelligence.open(calls, opts)
 //   opts.level         'overview' (default) | 'theme'
 //   opts.context       { category, subcategory, theme }  — required when level='theme'
 //   opts.filterParams  current filter state (required — caller reads from its UI)
 //
-// Caching lives in ai-cache.js (step 4). This file just orchestrates.
+// Theme flow:
+//   key-entry? → cache hit? → insufficient-evidence? → clustering → narrating → result
+//   clustering errors out → error view
+//   narrative errors out after clustering → fallback (raw cluster list + evidence buttons)
+//
+// Validated clusters are stashed on window.__aiLastClusters keyed by cluster_id so
+// EvidenceDrawer can resolve call_ids when a bullet's "▸ N calls" button is clicked.
 
 (function () {
     'use strict';
@@ -43,6 +49,49 @@
         return s
             .replace(/\*\*(.+?)\*\*/g, '<strong class="text-white">$1</strong>')
             .replace(/_(.+?)_/g, '<em class="text-gray-400">$1</em>');
+    }
+
+    // Replace [[CID:cl_N]] markers emitted by the narrative prompt with a rendered
+    // evidence button. The model's job is to emit the marker in bullet order; JS looks
+    // up the cluster (for n + label) and hooks the button to the drawer.
+    //
+    // Pipeline: CID marker → §§EV§§ placeholder (survives markdown rendering) → HTML button.
+    function renderNarrativeMarkdown(md, clusterMap) {
+        const transformed = String(md || '').replace(
+            /^(\s*[-*]\s+)\[\[CID:(cl_\d+)\]\]\s*(.+)$/gm,
+            (_, bullet, cid, rest) => `${bullet}${rest} §§EV:${cid}§§`,
+        );
+        let html = mdToHtml(transformed);
+        html = html.replace(/§§EV:(cl_\d+)§§/g, (_, cid) => {
+            const c = (clusterMap || {})[cid];
+            if (!c) return '';
+            const label = `▸ ${c.n.toLocaleString()} call${c.n === 1 ? '' : 's'}`;
+            return `<button class="ai-evidence-btn ml-1 inline-flex items-center px-1.5 py-0.5 rounded text-[11px] text-accent-blue hover:bg-accent-blue/10 font-bold align-baseline" data-cluster-id="${cid}">${label}</button>`;
+        });
+        return html;
+    }
+
+    function attachEvidenceHandlers() {
+        const btns = document.querySelectorAll('.ai-evidence-btn');
+        btns.forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const cid = btn.getAttribute('data-cluster-id');
+                const cluster = (window.__aiLastClusters || {})[cid];
+                if (!cluster || !window.EvidenceDrawer) return;
+                window.EvidenceDrawer.open({
+                    clusterId: cid,
+                    clusterLabel: cluster.label,
+                    callIds: cluster.call_ids,
+                });
+            });
+        });
+    }
+
+    function stashClusters(clusters) {
+        const map = {};
+        for (const c of (clusters || [])) map[c.cluster_id] = c;
+        window.__aiLastClusters = map;
     }
 
     // ---- Modal shell ----
@@ -90,11 +139,16 @@
     }
 
     function mount(bodyHtml, footerHtml) {
-        close();
+        unmountModal();
         const container = document.createElement('div');
         container.id = 'aiModalContainer';
         container.innerHTML = shellHtml(bodyHtml, footerHtml);
         document.body.appendChild(container);
+    }
+
+    function unmountModal() {
+        const el = document.getElementById('aiModalContainer');
+        if (el) el.remove();
     }
 
     function setBody(bodyHtml) {
@@ -112,19 +166,28 @@
     function renderKeyEntry() {
         mount(window.AISettings.renderKeyEntryHtml(), '');
         window.AISettings.attachKeyEntryHandlers(() => {
-            renderLoadingAndGenerate();
+            runGeneration();
         });
     }
 
-    function renderLoading(n) {
-        const body = `
+    function loadingView(label, sublabel) {
+        return `
             <div class="flex flex-col items-center justify-center py-10 text-center">
                 <div class="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-accent-blue mb-4"></div>
-                <p class="text-sm text-white font-semibold mb-1">Analyzing ${n.toLocaleString()} call${n === 1 ? '' : 's'}…</p>
-                <p class="text-xs text-gray-500">Typically 5–15 seconds.</p>
+                <p class="text-sm text-white font-semibold mb-1">${label}</p>
+                <p class="text-xs text-gray-500">${sublabel}</p>
             </div>
         `;
-        mount(body, '');
+    }
+
+    function renderLoadingStage(label, sublabel) {
+        const body = loadingView(label, sublabel);
+        if (document.getElementById('aiModalBody')) {
+            setBody(body);
+            setFooter('');
+        } else {
+            mount(body, '');
+        }
     }
 
     function renderError(err) {
@@ -149,18 +212,65 @@
             </div>
         `;
         mount(body, '');
-        document.getElementById('aiRetryBtn').addEventListener('click', renderLoadingAndGenerate);
+        document.getElementById('aiRetryBtn').addEventListener('click', runGeneration);
         document.getElementById('aiEditKeyBtn').addEventListener('click', () => {
             window.AISettings.clearKey();
             renderKeyEntry();
         });
     }
 
+    function renderInsufficientEvidence(reason) {
+        const kpis = window.AIAggregator.baseMetrics(currentCalls);
+        const ctx = (currentOpts && currentOpts.context) || {};
+        const header = `
+            <div class="mb-4 pb-3 border-b border-slate-700/50">
+                <p class="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">${escapeHtml(ctx.category || '')} · ${escapeHtml(ctx.subcategory || '')}</p>
+                <h3 class="text-base font-bold text-white">${escapeHtml(ctx.theme || '')}</h3>
+                <p class="text-[11px] text-gray-500 mt-1">${kpis.n.toLocaleString()} call${kpis.n === 1 ? '' : 's'} in this theme</p>
+            </div>
+        `;
+        const kpiGrid = `
+            <div class="grid grid-cols-4 gap-3 mb-5">
+                ${kpiTile('Unresolved', `${(kpis.unresolved_pct * 100).toFixed(1)}%`)}
+                ${kpiTile('Partial', `${(kpis.partial_pct * 100).toFixed(1)}%`)}
+                ${kpiTile('Avg friction', kpis.avg_friction.toFixed(2))}
+                ${kpiTile('Escalation', `${(kpis.escalation_pct * 100).toFixed(1)}%`)}
+            </div>
+        `;
+        const explain = reason === 'no-clusters'
+            ? 'No recurring issue pattern reached the minimum of 10 calls needed to be reported as evidence-backed.'
+            : 'Fewer than 10 calls in this theme have poor resolution (No / Partial) or friction ≥2. Key-issue extraction requires more evidence.';
+        const body = `
+            ${header}
+            ${kpiGrid}
+            <div class="flex items-start gap-3 p-4 rounded-lg bg-slate-800/50 border border-slate-700/50">
+                <i class="fa-solid fa-circle-info text-accent-yellow text-lg mt-0.5"></i>
+                <div>
+                    <p class="text-sm font-bold text-white mb-1">Insufficient evidence</p>
+                    <p class="text-xs text-gray-400">${escapeHtml(explain)}</p>
+                </div>
+            </div>
+        `;
+        mount(body, '');
+    }
+
+    function kpiTile(label, value) {
+        return `
+            <div class="rounded-lg bg-slate-800/40 border border-slate-700/50 p-3">
+                <p class="text-[10px] uppercase tracking-wider text-gray-500 font-semibold">${escapeHtml(label)}</p>
+                <p class="text-lg font-extrabold text-white mt-0.5">${escapeHtml(value)}</p>
+            </div>
+        `;
+    }
+
     function renderResult(markdown, meta) {
+        stashClusters(meta && meta.clusters);
         const age = meta && meta.generated_at
             ? window.AICache.formatAge(meta.generated_at)
             : 'just now';
         const nCalls = meta && meta.n_calls != null ? meta.n_calls : currentCalls.length;
+        const clusterMap = window.__aiLastClusters || {};
+        const html = renderNarrativeMarkdown(markdown, clusterMap);
         const footer = `
             <span class="text-gray-500">
                 <i class="fa-solid fa-circle-check text-accent-green mr-1"></i>
@@ -171,9 +281,10 @@
             </button>
             ${window.AISettings.renderKeyControlsHtml()}
         `;
-        mount(mdToHtml(markdown), footer);
+        mount(html, footer);
+        attachEvidenceHandlers();
         document.getElementById('aiRegenerateBtn').addEventListener('click', () => {
-            renderLoadingAndGenerate({ bypassCache: true });
+            runGeneration({ bypassCache: true });
         });
         window.AISettings.attachKeyControlsHandlers(() => {
             if (!window.AISettings.hasKey()) renderKeyEntry();
@@ -191,9 +302,7 @@
         );
     }
 
-    async function renderLoadingAndGenerate(genOpts) {
-        const bypassCache = !!(genOpts && genOpts.bypassCache);
-
+    async function runGeneration(genOpts) {
         if (!currentCalls.length) {
             mount('<p class="text-gray-400 text-sm py-4">No calls in the current filter — adjust filters and try again.</p>', '');
             return;
@@ -202,42 +311,135 @@
         const apiKey = window.AISettings.getKey();
         if (!apiKey) { renderKeyEntry(); return; }
 
-        renderLoading(currentCalls.length);
-
         if (abortController) abortController.abort();
         abortController = new AbortController();
 
         try {
-            const filterParams = currentOpts.filterParams || {};
-            const sig = currentSignature();
-            let markdown;
-
             if (currentOpts.level === 'theme') {
-                const payload = window.AIAggregator.buildThemePayload(
-                    currentCalls, filterParams, currentOpts.context || {}
-                );
-                markdown = await window.AIGemini.generateTheme(payload, apiKey, {
-                    signal: abortController.signal,
-                });
+                await runThemeGeneration(apiKey, genOpts || {});
             } else {
-                const payload = window.AIAggregator.buildOverviewPayload(currentCalls, filterParams);
-                markdown = await window.AIGemini.generateOverview(payload, apiKey, {
-                    signal: abortController.signal,
-                });
+                await runOverviewGeneration(apiKey);
             }
-
-            window.AICache.set(sig, {
-                markdown,
-                n_calls: currentCalls.length,
-                filter_snapshot: filterParams,
-            });
-
-            renderResult(markdown, { generated_at: new Date().toISOString(), n_calls: currentCalls.length });
         } catch (err) {
             if (err && err.name === 'AbortError') return;
             console.error('AI generation failed', err);
             renderError(err);
         }
+    }
+
+    async function runOverviewGeneration(apiKey) {
+        renderLoadingStage(`Analyzing ${currentCalls.length.toLocaleString()} calls…`, 'Typically 5–15 seconds.');
+
+        const filterParams = currentOpts.filterParams || {};
+        const payload = window.AIAggregator.buildOverviewPayload(currentCalls, filterParams);
+        const markdown = await window.AIGemini.generateOverview(payload, apiKey, {
+            signal: abortController.signal,
+        });
+
+        const sig = currentSignature();
+        window.AICache.set(sig, {
+            markdown,
+            n_calls: currentCalls.length,
+            filter_snapshot: filterParams,
+            clusters: null,
+        });
+
+        renderResult(markdown, {
+            generated_at: new Date().toISOString(),
+            n_calls: currentCalls.length,
+            clusters: null,
+        });
+    }
+
+    async function runThemeGeneration(apiKey, _genOpts) {
+        const filterParams = currentOpts.filterParams || {};
+        const context = currentOpts.context || {};
+
+        // Stage 0: pool check.
+        const { pool, poolSize, skipReason } = window.AIAggregator.buildProblemPool(currentCalls);
+        if (skipReason === 'insufficient-evidence') {
+            renderInsufficientEvidence('insufficient-pool');
+            return;
+        }
+
+        // Stage 1: clustering.
+        renderLoadingStage('Finding recurring issues…', `Analyzing ${pool.length.toLocaleString()} of ${poolSize.toLocaleString()} calls with resolution or friction signals.`);
+        const clusterPayload = window.AIClustering.buildClusterPayload(pool, context);
+        const clusterResp = await window.AIGemini.clusterProblemPool(clusterPayload, apiKey, {
+            signal: abortController.signal,
+        });
+        const validated = window.AIClustering.validateClusters(clusterResp && clusterResp.clusters, pool);
+
+        if (!validated.length) {
+            renderInsufficientEvidence('no-clusters');
+            return;
+        }
+
+        // Stage 2: narrative.
+        renderLoadingStage('Writing report…', `${validated.length} cluster${validated.length === 1 ? '' : 's'} identified.`);
+        const themeKpis = window.AIAggregator.baseMetrics(currentCalls);
+        const narrativePayload = window.AIClustering.buildNarrativePayload(validated, context, filterParams, themeKpis);
+
+        let markdown;
+        try {
+            markdown = await window.AIGemini.generateThemeNarrative(narrativePayload, apiKey, {
+                signal: abortController.signal,
+            });
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            console.warn('Narrative call failed; falling back to cluster list.', err);
+            renderFallback(validated, context, themeKpis);
+            return;
+        }
+
+        const sig = currentSignature();
+        window.AICache.set(sig, {
+            markdown,
+            n_calls: currentCalls.length,
+            filter_snapshot: filterParams,
+            clusters: validated,
+        });
+
+        renderResult(markdown, {
+            generated_at: new Date().toISOString(),
+            n_calls: currentCalls.length,
+            clusters: validated,
+        });
+    }
+
+    function renderFallback(clusters, context, kpis) {
+        stashClusters(clusters);
+        const header = `
+            <div class="mb-4 pb-3 border-b border-slate-700/50">
+                <p class="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">${escapeHtml(context.category || '')} · ${escapeHtml(context.subcategory || '')}</p>
+                <h3 class="text-base font-bold text-white">${escapeHtml(context.theme || '')}</h3>
+                <p class="text-[11px] text-gray-500 mt-1">${kpis.n.toLocaleString()} call${kpis.n === 1 ? '' : 's'} · ${clusters.length} cluster${clusters.length === 1 ? '' : 's'}</p>
+            </div>
+        `;
+        const notice = `
+            <div class="flex items-start gap-3 p-3 mb-5 rounded-lg bg-slate-800/50 border border-slate-700/50">
+                <i class="fa-solid fa-triangle-exclamation text-accent-yellow text-sm mt-0.5"></i>
+                <p class="text-[11px] text-gray-400">Narrative generation failed — showing raw cluster data. Click "Regenerate" to try again.</p>
+            </div>
+        `;
+        const md = clusters
+            .map((c) => `- [[CID:${c.cluster_id}]] **${c.label}** — ${c.definition || `${c.n} calls in this cluster.`}`)
+            .join('\n');
+        const clusterHtml = renderNarrativeMarkdown(`## Key Issues\n${md}`, window.__aiLastClusters);
+        const footer = `
+            <span class="text-gray-500">
+                <i class="fa-solid fa-triangle-exclamation text-accent-yellow mr-1"></i>
+                Fallback · ${kpis.n.toLocaleString()} call${kpis.n === 1 ? '' : 's'}
+            </span>
+            <button id="aiRegenerateBtn" class="text-gray-400 hover:text-white text-[11px]">
+                <i class="fa-solid fa-rotate mr-1"></i>Regenerate
+            </button>
+        `;
+        mount(header + notice + clusterHtml, footer);
+        attachEvidenceHandlers();
+        document.getElementById('aiRegenerateBtn').addEventListener('click', () => {
+            runGeneration({ bypassCache: true });
+        });
     }
 
     // ---- Utilities ----
@@ -265,13 +467,14 @@
             return;
         }
 
-        renderLoadingAndGenerate();
+        runGeneration();
     }
 
     function close() {
         if (abortController) { abortController.abort(); abortController = null; }
-        const el = document.getElementById('aiModalContainer');
-        if (el) el.remove();
+        // Drawer lives above the modal; close it too so we don't orphan it.
+        if (window.EvidenceDrawer) window.EvidenceDrawer.close();
+        unmountModal();
     }
 
     window.CallIntelligence = { open, close };

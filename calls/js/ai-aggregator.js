@@ -1,12 +1,15 @@
 // Compact JSON payload builders for the AI-insights API.
 // Pure functions; consumed by call-intelligence.js.
 //
-// Two payloads:
-//   - buildOverviewPayload(filteredCalls, filterParams) — cross-category / cross-country overview
-//   - buildThemePayload(filteredCalls, filterParams, context) — single (category, subcategory, theme) deep-dive
+// Overview flow (single-call):
+//   - buildOverviewPayload(filteredCalls, filterParams) — cross-category / cross-country overview.
 //
-// Designed to stay under ~20KB so the whole payload fits in one Gemini call
-// without dumping raw rows. Model narrates; JS counts.
+// Theme flow (two-call, fact-based clustering):
+//   - buildProblemPool(themeCalls) — surfaces calls with resolution No/Partial or friction>=2,
+//     stratified-sampled to MAX_POOL.
+//   - ai-clustering.js produces the cluster + narrative payloads; this module just hands off.
+//
+// Payloads stay under ~20KB so one Gemini call fits without dumping raw rows. Model narrates; JS counts.
 
 (function () {
     'use strict';
@@ -14,9 +17,6 @@
     const TOP_CATEGORIES = 8;
     const TOP_SUBS_PER_CATEGORY = 5;
     const TOP_THEMES_PER_CATEGORY = 5;
-    const TOP_INTENT_TUPLES = 10;
-    const MAX_SAMPLE_CALLS = 40;
-    const SUMMARY_CAP = 400;
 
     // Problem pool thresholds (theme-level fact-based clustering).
     const MIN_POOL_FOR_CLUSTERING = 10;
@@ -81,12 +81,6 @@
             .map(([name, list]) => ({ name, list }))
             .sort((a, b) => b.list.length - a.list.length)
             .slice(0, n);
-    }
-
-    function truncate(s, max) {
-        if (!s) return '';
-        const t = String(s);
-        return t.length > max ? t.slice(0, max) + '…' : t;
     }
 
     function shuffle(arr) {
@@ -275,87 +269,6 @@
         };
     }
 
-    // ---- Theme payload ----
-
-    function stratifiedSample(calls, max) {
-        if (calls.length <= max) return calls.slice();
-
-        // Priority pool: unresolved OR partially resolved OR max friction (score = 3).
-        const priority = [];
-        const others = [];
-        for (const c of calls) {
-            if (c.resolution === 'No' || c.resolution === 'Partial' || c.friction_score === 3) priority.push(c);
-            else others.push(c);
-        }
-
-        if (priority.length >= max) return shuffle(priority).slice(0, max);
-        const filler = shuffle(others).slice(0, max - priority.length);
-        return priority.concat(filler);
-    }
-
-    // `calls` must already be filtered to the (category, subcategory, theme) scope.
-    function buildThemePayload(calls, filterParams, context) {
-        const m = baseMetrics(calls);
-
-        const tupleMap = new Map();
-        for (const c of calls) {
-            const key = `${c.intent_action || ''}|${c.intent_object || ''}|${c.intent_qualifier || ''}`;
-            if (!tupleMap.has(key)) {
-                tupleMap.set(key, {
-                    action: c.intent_action || '',
-                    object: c.intent_object || '',
-                    qualifier: c.intent_qualifier || '',
-                    n: 0,
-                });
-            }
-            tupleMap.get(key).n++;
-        }
-        const intent_distribution = Array.from(tupleMap.values())
-            .sort((a, b) => b.n - a.n)
-            .slice(0, TOP_INTENT_TUPLES)
-            .map((t) => ({
-                action: t.action,
-                object: t.object,
-                qualifier: t.qualifier,
-                n: t.n,
-                share_pct: round(t.n / calls.length, 3),
-            }));
-
-        const sample_calls = stratifiedSample(calls, MAX_SAMPLE_CALLS).map((c) => ({
-            call_summary: truncate(c.call_summary, SUMMARY_CAP),
-            friction_score: c.friction_score,
-            resolution: c.resolution || '',
-            partial_reason: c.resolution === 'Partial' ? truncate(c.partial_reason, SUMMARY_CAP) : '',
-            escalation_requested: c.escalation_requested === '1',
-            sentiment: c.sentiment || '',
-            country: c.country || '',
-        }));
-
-        return {
-            context: {
-                category: context.category || '',
-                subcategory: context.subcategory || '',
-                theme: context.theme || '',
-            },
-            filter: {
-                date_range: [filterParams.dateStart || null, filterParams.dateEnd || null],
-                country: filterParams.country || 'All',
-                queue: filterParams.queue || 'All',
-                n_calls_in_theme: calls.length,
-            },
-            kpis: {
-                unresolved_pct: m.unresolved_pct,
-                partial_pct: m.partial_pct,
-                avg_friction: m.avg_friction,
-                escalation_pct: m.escalation_pct,
-                high_friction_pct: m.high_friction_pct,
-                sentiment_dist: m.sentiment_dist,
-            },
-            intent_distribution,
-            sample_calls,
-        };
-    }
-
     // ---- Filter signature (used later by ai-cache.js) ----
 
     function filterSignature(filterParams, level, context) {
@@ -379,8 +292,8 @@
 
     window.AIAggregator = {
         buildOverviewPayload,
-        buildThemePayload,
         buildProblemPool,
+        baseMetrics,
         filterSignature,
     };
 })();
