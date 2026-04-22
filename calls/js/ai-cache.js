@@ -3,15 +3,17 @@
 // LRU-capped at MAX entries; oldest evicted on write.
 //
 // Public API:
-//   AICache.get(signature)   → { markdown, generated_at, n_calls, filter_snapshot } | null
-//   AICache.set(signature, { markdown, n_calls, filter_snapshot })
+//   AICache.get(signature)   → { markdown, generated_at, n_calls, filter_snapshot, clusters } | null
+//   AICache.set(signature, { markdown, n_calls, filter_snapshot, clusters })
 //   AICache.clear()
 //   AICache.formatAge(isoTimestamp) → "just now" | "3 min ago" | "2h ago" | "4d ago"
 
 (function () {
     'use strict';
 
-    const STORE_KEY = 'ai_cache:v1';
+    // v2 bump: entries now include `clusters` for theme-level evidence drawer wiring.
+    // Old v1 entries (markdown-only, sample-based) are abandoned — not migrated.
+    const STORE_KEY = 'ai_cache:v2';
     const MAX_ENTRIES = 20;
 
     function readAll() {
@@ -44,7 +46,7 @@
         return hit || null;
     }
 
-    function set(signature, { markdown, n_calls, filter_snapshot }) {
+    function set(signature, { markdown, n_calls, filter_snapshot, clusters }) {
         if (!signature || !markdown) return;
         const entries = readAll().filter((e) => e.sig !== signature);
         entries.unshift({
@@ -52,6 +54,7 @@
             markdown,
             n_calls: n_calls || 0,
             filter_snapshot: filter_snapshot || null,
+            clusters: Array.isArray(clusters) ? clusters : null,
             generated_at: new Date().toISOString(),
         });
         while (entries.length > MAX_ENTRIES) entries.pop();

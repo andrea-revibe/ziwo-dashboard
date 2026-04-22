@@ -22,13 +22,16 @@ Recommended approach: `gspread` (Python) with a Google Service Account. The Shee
 
 ### 3. ~~Real Gemini wiring~~ ✅ Shipped
 
-Two-level insights live in `calls/js/ai-*.js` (aggregator / settings / gemini / cache) + `call-intelligence.js` as the view orchestrator. Overview fires from the global AI button; theme fires from a button in `category-modal.js`'s right-pane header (visible only when a qualifier theme is selected). Payloads are pre-computed aggregates; theme level adds a stratified `call_summary` sample. Results cached in localStorage by filter signature.
+Two-level insights live in `calls/js/ai-*.js` (aggregator / clustering / settings / gemini / cache) + `evidence-drawer.js` + `call-intelligence.js` as the view orchestrator. Overview fires from the global AI button; theme fires from a button in `category-modal.js`'s right-pane header (visible only when a qualifier theme is selected).
+
+Overview is one Gemini call over pre-computed KPI aggregates. Theme runs a two-call fact-based pipeline: (1) structured-output **cluster** call over a problem pool (resolution No/Partial or friction≥2, stratified-capped at 500), (2) **narrative** call that must produce exactly one Key Issues bullet per validated cluster with a `[[CID:cl_N]]` marker. `ai-clustering.validateClusters` enforces ≥10 call_ids per cluster, strips hallucinated/duplicate ids and generic labels, caps to ≤8 clusters, and recomputes every stat from raw data. Markers are rewritten into inline "▸ N calls" buttons that open `evidence-drawer.js` — a 420px slide-over that sorts calls by severity, expands a row in place, and preserves the existing "open full call view" pattern. Short-circuits: pool <10 or zero clusters survive → insufficient-evidence view (no API call); narrative failure → raw cluster list with working evidence buttons (not cached). Results cached per filter signature in `ai_cache:v2` with clusters attached so cache hits keep evidence buttons live.
 
 **Deferred extensions** (build if requested):
 - **Cloudflare Worker proxy** — moves the key server-side, removes per-user entry, lets you add origin allowlist + rate limits. ~20 lines.
 - **Pre-generation from the pipeline** — have `ziwo-call-analytics/` generate + push nightly reports into a JSON blob or a Sheet tab so the dashboard becomes read-only for AI output (no user-triggered cost).
 - **Follow-up chat** — turn the modal into a chat surface instead of a one-shot report. ~10× the implementation complexity.
 - **Per-call "explain this call"** — AI button on a single call row in `call_view.html` / category modal.
+- **Richer narrative reasoning** — partial_reason frequency distribution, temporal profile, cross-cluster comparison, mechanism-taxonomy root causes. Current prompt leans narrow to avoid tautology; a future pass could add structured payload signals once we have a view on what actually reads as insightful.
 
 ### 4. Cleanup after full Sheets migration
 

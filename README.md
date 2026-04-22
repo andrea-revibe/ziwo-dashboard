@@ -40,11 +40,13 @@ ziwo-dashboard/
 │   │   ├── category-modal.js      Subcategory → Qualifier Theme → calls drill-down
 │   │   ├── call-table.js          Paginated filtered table (desc by started_at)
 │   │   ├── charts.js              Chart.js visualisations
-│   │   ├── ai-aggregator.js       Pure JS — builds compact JSON payloads for AI prompts
+│   │   ├── ai-aggregator.js       Pure JS — overview payload + theme-level problem pool builder
+│   │   ├── ai-clustering.js       Pure JS — cluster-call payload, validation (≥10 ids), narrative payload
 │   │   ├── ai-settings.js         Gemini API key storage (localStorage) + key-entry UI
-│   │   ├── ai-gemini.js           Gemini REST wrapper + overview / theme prompt templates
-│   │   ├── ai-cache.js            LRU localStorage cache for generated reports
-│   │   └── call-intelligence.js   AI modal orchestrator (overview + theme-level reports)
+│   │   ├── ai-gemini.js           Gemini REST wrapper: overview + structured cluster + theme narrative
+│   │   ├── ai-cache.js            LRU localStorage cache (v2: stores clusters alongside markdown)
+│   │   ├── evidence-drawer.js     420px slide-over listing the calls behind a clustered Key Issue bullet
+│   │   └── call-intelligence.js   AI modal orchestrator (overview + theme clustering state machine)
 │   └── views/call_view.html       Single-call detail page (new tab)
 ├── PLAN.md                        Remaining scope + open decisions
 ├── CLAUDE.md                      Notes for future Claude Code sessions
