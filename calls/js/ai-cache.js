@@ -3,10 +3,14 @@
 // LRU-capped at MAX entries; oldest evicted on write.
 //
 // Public API:
-//   AICache.get(signature)   → { markdown, generated_at, n_calls, filter_snapshot, clusters } | null
+//   AICache.get(signature)   → { markdown, generated_at, n_calls, filter_snapshot, clusters, subclusters? } | null
 //   AICache.set(signature, { markdown, n_calls, filter_snapshot, clusters })
+//   AICache.setSubclusters(signature, clusterId, subclusters) — patches an existing entry in place.
 //   AICache.clear()
 //   AICache.formatAge(isoTimestamp) → "just now" | "3 min ago" | "2h ago" | "4d ago"
+//
+// `subclusters` shape on an entry: { [parentClusterId]: [{ sub_id, label, call_ids, stats, exploratory }, ...] }
+// Missing field = "not drilled yet" (backwards compatible; no version bump needed).
 
 (function () {
     'use strict';
@@ -46,7 +50,7 @@
         return hit || null;
     }
 
-    function set(signature, { markdown, n_calls, filter_snapshot, clusters }) {
+    function set(signature, { markdown, n_calls, filter_snapshot, clusters, otherCluster, sparseClusters }) {
         if (!signature || !markdown) return;
         const entries = readAll().filter((e) => e.sig !== signature);
         entries.unshift({
@@ -55,9 +59,28 @@
             n_calls: n_calls || 0,
             filter_snapshot: filter_snapshot || null,
             clusters: Array.isArray(clusters) ? clusters : null,
+            otherCluster: otherCluster || null,
+            sparseClusters: Array.isArray(sparseClusters) ? sparseClusters : null,
+            subclusters: {},
             generated_at: new Date().toISOString(),
         });
         while (entries.length > MAX_ENTRIES) entries.pop();
+        writeAll(entries);
+    }
+
+    // Patch subclusters onto an existing cache entry. No-op if the entry is missing
+    // (we only persist drills atop a cached report). Leaves generated_at untouched so
+    // the "Generated X ago" header still reflects the narrative, not the drill.
+    function setSubclusters(signature, clusterId, subclusters) {
+        if (!signature || !clusterId) return;
+        const entries = readAll();
+        const idx = entries.findIndex((e) => e.sig === signature);
+        if (idx < 0) return;
+        const entry = entries[idx];
+        const subs = entry.subclusters && typeof entry.subclusters === 'object' ? entry.subclusters : {};
+        subs[clusterId] = Array.isArray(subclusters) ? subclusters : [];
+        entry.subclusters = subs;
+        entries[idx] = entry;
         writeAll(entries);
     }
 
@@ -80,5 +103,5 @@
         return `${Math.round(d)}d ago`;
     }
 
-    window.AICache = { get, set, clear, formatAge };
+    window.AICache = { get, set, setSubclusters, clear, formatAge };
 })();
