@@ -1,10 +1,10 @@
 # Ziwo Calls Dashboard — Remaining Scope
 
-> **Status (2026-04-20):** POC shipped and deployed to GitHub Pages. Data served from Google Sheets. Local CSV files kept as parallel backup.
+> **Status (2026-04-23):** POC shipped and deployed to GitHub Pages. Data served from Google Sheets. Local CSV files kept as parallel backup.
 >
-> **Done:** scaffold, data loading (Sheets + local fallback), 6 filters (Object Bucket removed), 5 KPI cards (Total / Unresolved % / Avg Friction / Escalation % / Avg Talk Time as m/s), category tiles on the main page, two-pane category drill-down modal (Subcategory → Qualifier Theme → calls, sortable, 10/page), paginated filtered table (desc by started_at), single-call detail view, Calls-Over-Time + Category doughnut charts (rendered above the theme section), **two-level AI insights (overview + theme) with BYO Gemini key, grounded aggregates, and localStorage cache**, GitHub Pages deployment, Google Sheets data source.
+> **Done:** scaffold, data loading (Sheets + local fallback), 6 filters (Object Bucket removed), 5 KPI cards (Total / Unresolved % / Avg Friction / Escalation % / Avg Talk Time as m/s), category tiles on the main page, two-pane category drill-down modal (Subcategory → Qualifier Theme → calls, sortable, 10/page), paginated filtered table (desc by started_at), single-call detail view, Calls-Over-Time + Category doughnut charts (rendered above the theme section), **two-level AI insights (overview + theme) with BYO Gemini key, grounded aggregates, and localStorage cache — theme flow is taxonomy-first for themes with a defined taxonomy (currently Refund Processing) with free-form fallback for others, plus on-demand drill-down and "Coverage" chips for unclassified / below-threshold buckets**, GitHub Pages deployment, Google Sheets data source.
 >
-> **Next:** automate Sheets append from analytics pipeline, 3 remaining charts, cleanup of local-only code paths.
+> **Next:** automate Sheets append from analytics pipeline, 3 remaining charts, cleanup of local-only code paths, more theme taxonomies as they cross the 40-call threshold.
 
 ## Next steps (priority order)
 
@@ -20,18 +20,30 @@ Recommended approach: `gspread` (Python) with a Google Service Account. The Shee
 - **Friction vs. Subcategory** (stacked bar) — x-axis: subcategory; stacks: friction 0/1/2/3.
 - **Queue Misrouting** (polar area) — per `queue_intent`, show % where `queue_matches_category = No`. This is calls-specific and the most dashboard-original view.
 
-### 3. ~~Real Gemini wiring~~ ✅ Shipped
+### 3. ~~Real Gemini wiring~~ ✅ Shipped (taxonomy-first + drill-down)
 
 Two-level insights live in `calls/js/ai-*.js` (aggregator / clustering / settings / gemini / cache) + `evidence-drawer.js` + `call-intelligence.js` as the view orchestrator. Overview fires from the global AI button; theme fires from a button in `category-modal.js`'s right-pane header (visible only when a qualifier theme is selected).
 
-Overview is one Gemini call over pre-computed KPI aggregates. Theme runs a two-call fact-based pipeline: (1) structured-output **cluster** call over a problem pool (resolution No/Partial or friction≥2, stratified-capped at 500), (2) **narrative** call that must produce exactly one Key Issues bullet per validated cluster with a `[[CID:cl_N]]` marker. `ai-clustering.validateClusters` enforces ≥10 call_ids per cluster, strips hallucinated/duplicate ids and generic labels, caps to ≤8 clusters, and recomputes every stat from raw data. Markers are rewritten into inline "▸ N calls" buttons that open `evidence-drawer.js` — a 420px slide-over that sorts calls by severity, expands a row in place, and preserves the existing "open full call view" pattern. Short-circuits: pool <10 or zero clusters survive → insufficient-evidence view (no API call); narrative failure → raw cluster list with working evidence buttons (not cached). Results cached per filter signature in `ai_cache:v2` with clusters attached so cache hits keep evidence buttons live.
+**Overview** is one Gemini call over pre-computed KPI aggregates.
+
+**Theme** branches on `getThemeTaxonomy(theme)`:
+
+- **Taxonomy-first** (themes listed in `THEME_TAXONOMIES` in `ai-clustering.js` — currently just `Refund Processing`): one structured-output classification call over the full problem pool assigns each call to a fixed mechanism bucket (e.g. `processing_delay`, `amount_dispute`, `refund_method`, `third_party_provider`, `other`). Top-level Key Issues bullets ARE the taxonomy buckets. Buckets with n<5 render as "Below threshold" chips in the Coverage strip; `other` renders as an "Unclassified" chip. A second narrative call produces one bullet per non-other narrative bucket. **This flow is stable across runs — pre/post-project comparisons are meaningful because bucket identities don't drift.**
+- **Free-form** (every other theme): original two-call pipeline unchanged — `clusterProblemPool` (structured JSON) with `validateClusters` enforcing ≥10 call_ids per cluster, hallucination/generic-label stripping, ≤8 cap → narrative with `[[CID:cl_N]]` markers.
+
+**Drill-down** (both flows, any cluster ≥40 calls): a `▸ Drill deeper` button on each cluster card runs an on-demand Gemini call that breaks the cluster's calls into sub-buckets. Taxonomy-first mode always uses exploratory (free-form) sub-clustering since the taxonomy is already consumed at top level; results carry a "not stable across runs" warning banner. Sub-cluster results are cached into the parent entry so cache hits restore the drilled state without re-hitting Gemini.
+
+**Grounding:** JS counts, the model narrates. Every number in the narrative prompt (n, resolution_mix, avg_friction, escalation_pct, country_split, top_intent, sample_summaries, top_partial_reasons) is pre-computed from raw data; the prompt forbids inventing numbers or quoting text not in the payload.
+
+Markers are rewritten into inline "▸ N calls" buttons plus JS-computed stat chips and partial-reason chips. Cluster ids take two forms — `cl_N` (free-form) and `tax_<slug>` (taxonomy); the `renderKeyIssuesSection` regex accepts both. All evidence buttons open `evidence-drawer.js` (420px slide-over, severity-sorted, expand-in-place, "open full call view" preserved). Short-circuits: pool <10 or zero narrative clusters survive → insufficient-evidence view (no API call); narrative failure → raw cluster list with working evidence buttons (not cached). Results cached per filter signature in `ai_cache:v2` with `clusters`, `otherCluster`, `sparseClusters`, and `subclusters`.
 
 **Deferred extensions** (build if requested):
+- **Taxonomies for more themes** — add to `THEME_TAXONOMIES` in `ai-clustering.js` as a theme's problem pool stays consistently ≥40 calls and mechanism patterns become clear.
 - **Cloudflare Worker proxy** — moves the key server-side, removes per-user entry, lets you add origin allowlist + rate limits. ~20 lines.
 - **Pre-generation from the pipeline** — have `ziwo-call-analytics/` generate + push nightly reports into a JSON blob or a Sheet tab so the dashboard becomes read-only for AI output (no user-triggered cost).
 - **Follow-up chat** — turn the modal into a chat surface instead of a one-shot report. ~10× the implementation complexity.
 - **Per-call "explain this call"** — AI button on a single call row in `call_view.html` / category modal.
-- **Richer narrative reasoning** — partial_reason frequency distribution, temporal profile, cross-cluster comparison, mechanism-taxonomy root causes. Current prompt leans narrow to avoid tautology; a future pass could add structured payload signals once we have a view on what actually reads as insightful.
+- **Richer narrative reasoning** — temporal profile, cross-cluster comparison, agent-behaviour signals. Partial-reason frequency distribution and mechanism-taxonomy root causes are now in place via the taxonomy-first pipeline + top_partial_reasons chips.
 
 ### 4. Cleanup after full Sheets migration
 

@@ -81,6 +81,113 @@ CALLS:
 ${JSON.stringify(payload.calls)}
 `.trim();
 
+    const MECHANISM_CLASSIFY_PROMPT = (payload) => {
+        const hasParent = !!(payload.context && payload.context.parent_cluster_label);
+        const parentLines = hasParent
+            ? `parent cluster label: ${payload.context.parent_cluster_label}\nparent cluster definition: ${payload.context.parent_cluster_definition}\n`
+            : '';
+        const parentRule = hasParent
+            ? '- Base the decision on evidence in the call text, not on assumptions about the parent cluster\'s title.\n'
+            : '';
+        return `
+You are classifying customer-support calls into predefined mechanism buckets.
+
+TASK:
+For each call below, pick exactly one taxonomy id that best describes the underlying mechanism / cause. Judge primarily from call_summary, using partial_reason and resolution as supporting signals.
+
+TAXONOMY (pick one id per call):
+${payload.taxonomy.map((t) => `- ${t.id}: ${t.label} — ${t.hint}`).join('\n')}
+
+RULES (strict, non-negotiable):
+- Use ONLY the taxonomy ids above. No other values.
+- Each call_id from the "calls" array must appear exactly once in the output.
+- Do NOT invent call_ids, taxonomy ids, or new labels.
+- If a call could fit two buckets, pick the most specific one that clearly applies. Use "other" only when none of the specific mechanisms clearly fit — avoid it when a specific bucket applies.
+${parentRule}
+CONTEXT (for reference only — does NOT force a classification):
+category: ${payload.context.category}
+subcategory: ${payload.context.subcategory}
+theme: ${payload.context.theme}
+${parentLines}
+OUTPUT:
+Return valid JSON matching the provided response schema. No prose, no markdown, no code fences.
+
+CALLS:
+${JSON.stringify(payload.calls)}
+`.trim();
+    };
+
+    const MECHANISM_CLASSIFY_SCHEMA = {
+        type: 'object',
+        properties: {
+            classifications: {
+                type: 'array',
+                items: {
+                    type: 'object',
+                    properties: {
+                        call_id: { type: 'string' },
+                        mechanism: { type: 'string' },
+                    },
+                    required: ['call_id', 'mechanism'],
+                },
+            },
+        },
+        required: ['classifications'],
+    };
+
+    const EXPLORATORY_SUBCLUSTER_PROMPT = (payload) => `
+You are splitting a group of related customer-support calls into recurring sub-patterns.
+
+TASK:
+The calls below all belong to a broader issue cluster (see "parent cluster label"). Find recurring sub-patterns within this group — distinct mechanisms or specific sub-causes that distinguish one set of calls from another. Group primarily by call_summary, using partial_reason and resolution as supporting signals.
+
+GROUPING RULES (strict, non-negotiable):
+- Each sub-cluster must contain AT LEAST ${payload.constraints.min_calls_per_subcluster} call_ids. If a proposed sub-cluster would have fewer, either merge it or omit it.
+- Return AT MOST ${payload.constraints.max_subclusters} sub-clusters.
+- Only use call_ids that appear in the "calls" array below. Do NOT invent call_ids.
+- Each call_id may appear in AT MOST one sub-cluster. Calls that don't fit any sub-pattern may be omitted.
+- Avoid generic catch-all labels ("Other", "General", "Miscellaneous"). Split further or omit.
+
+LABELING:
+- label: short descriptive title, ≤6 words, names the specific sub-mechanism (not the parent's title).
+- definition: one sentence that would let a human verify whether an unseen call belongs.
+
+CONTEXT (for reference only):
+category: ${payload.context.category}
+subcategory: ${payload.context.subcategory}
+theme: ${payload.context.theme}
+parent cluster label: ${payload.context.parent_cluster_label}
+parent cluster definition: ${payload.context.parent_cluster_definition}
+
+OUTPUT:
+Return valid JSON matching the provided response schema. No prose, no markdown, no code fences.
+
+CALLS:
+${JSON.stringify(payload.calls)}
+`.trim();
+
+    const EXPLORATORY_SUBCLUSTER_SCHEMA = {
+        type: 'object',
+        properties: {
+            sub_clusters: {
+                type: 'array',
+                items: {
+                    type: 'object',
+                    properties: {
+                        label: { type: 'string' },
+                        definition: { type: 'string' },
+                        call_ids: {
+                            type: 'array',
+                            items: { type: 'string' },
+                        },
+                    },
+                    required: ['label', 'definition', 'call_ids'],
+                },
+            },
+        },
+        required: ['sub_clusters'],
+    };
+
     const CLUSTER_RESPONSE_SCHEMA = {
         type: 'object',
         properties: {
@@ -110,14 +217,15 @@ You have been handed a set of pre-computed issue CLUSTERS — each cluster is a 
 GROUNDING RULES (non-negotiable):
 - DO NOT invent new clusters, issues, counts, or percentages. The clusters[] array is fixed.
 - Produce exactly ONE Key Issues bullet per cluster, in the same order as clusters[].
+- Cluster labels are canonical — render them verbatim in the bold **label**. Do not paraphrase, translate, or invent synonyms.
 - Numbers you reference (n, resolution_mix, avg_friction, escalation_pct, country_split, top_intent) must come from the cluster object verbatim (they are already rounded).
 - Short quoted phrases (≤8 words, in "quotes") are allowed ONLY when the phrase appears in that cluster's sample_summaries (or its partial_reason field). Never quote text not in the payload.
 - Resolution is three-valued: Yes / Partial / No. Partial is a distinct signal, not a softer No.
 - friction_score is on a 0–3 scale.
 
 BULLET MARKER (required):
-Each Key Issues bullet MUST begin with the exact marker "[[CID:<cluster_id>]]" before the bold label.
-Example: - [[CID:cl_1]] **Refund delays** — 11 of 14 unresolved; customers report waiting "more than 72 hours" for the refund to post.
+Each Key Issues bullet MUST begin with the exact marker "[[CID:<cluster_id>]]" before the bold label, where <cluster_id> is the value of the cluster's cluster_id field VERBATIM (do not shorten, rename, or reformat it — cluster_ids may look like "cl_1", "tax_processing_delay", etc., and the UI matches on the exact string).
+Example using a cluster whose cluster_id is "cl_1": - [[CID:cl_1]] **Refund delays** — 11 of 14 unresolved; customers report waiting "more than 72 hours" for the refund to post.
 The marker will be stripped before display — it's how the UI attaches evidence links to each bullet.
 
 OUTPUT FORMAT (markdown, no preamble, no JSON, no code fences):
@@ -298,10 +406,24 @@ ${JSON.stringify(payload)}
         return callGemini(THEME_NARRATIVE_PROMPT(payload), apiKey, opts);
     }
 
+    // Drill-down: classify each call into a fixed taxonomy id.
+    // payload built by AIClustering.buildMechanismPayload.
+    function classifyMechanisms(payload, apiKey, opts) {
+        return callGeminiStructured(MECHANISM_CLASSIFY_PROMPT(payload), MECHANISM_CLASSIFY_SCHEMA, apiKey, opts);
+    }
+
+    // Drill-down: exploratory (free-form) sub-clustering for themes without a taxonomy.
+    // payload built by AIClustering.buildExploratoryPayload.
+    function exploratorySubclusters(payload, apiKey, opts) {
+        return callGeminiStructured(EXPLORATORY_SUBCLUSTER_PROMPT(payload), EXPLORATORY_SUBCLUSTER_SCHEMA, apiKey, opts);
+    }
+
     window.AIGemini = {
         generateOverview,
         clusterProblemPool,
         generateThemeNarrative,
+        classifyMechanisms,
+        exploratorySubclusters,
         GEMINI_MODEL,
     };
 })();
