@@ -9,6 +9,7 @@
 
     let page = 1;
     let lastCalls = [];
+    let searchQuery = '';
 
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -49,25 +50,44 @@
         window.open('views/call_view.html', '_blank');
     }
 
-    function render(calls) {
-        lastCalls = (calls || []).slice().sort((a, b) => {
-            const sa = a.started_at || '';
-            const sb = b.started_at || '';
-            return sb.localeCompare(sa);
-        });
+    function onSearchInput(value) {
+        searchQuery = String(value || '').trim();
+        page = 1;
+        draw();
+        const input = document.getElementById('callIdSearch');
+        if (input) {
+            input.focus();
+            const v = input.value;
+            input.setSelectionRange(v.length, v.length);
+        }
+    }
+
+    function clearSearch() {
+        searchQuery = '';
+        page = 1;
+        draw();
+    }
+
+    function draw() {
         const host = document.getElementById(HOST_ID);
         if (!host) return;
 
-        const total = lastCalls.length;
+        const q = searchQuery.toLowerCase();
+        const visible = q
+            ? lastCalls.filter((c) => String(c.call_id || '').toLowerCase().includes(q))
+            : lastCalls;
+
+        const total = visible.length;
         const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
         if (page > totalPages) page = totalPages;
 
         const start = (page - 1) * PAGE_SIZE;
-        const slice = lastCalls.slice(start, start + PAGE_SIZE);
+        const slice = visible.slice(start, start + PAGE_SIZE);
 
         const rows = slice.map((c) => `
             <tr class="border-t border-slate-700/50 hover:bg-slate-800/60 cursor-pointer transition-colors"
                 onclick="window.CallTable.open('${esc(c.call_id)}')">
+                <td class="px-3 py-2 text-[11px] text-gray-500 font-mono whitespace-nowrap">${esc(c.call_id || '—')}</td>
                 <td class="px-3 py-2 text-[11px] text-gray-400 whitespace-nowrap">${esc(fmtDate(c.started_at))}</td>
                 <td class="px-3 py-2 text-xs text-white">${esc(c.queue_name || '—')}</td>
                 <td class="px-3 py-2 text-xs">
@@ -92,7 +112,7 @@
         const pageNav = `
             <div class="flex items-center justify-between px-4 py-3 bg-slate-900/50 border-t border-slate-700/50">
                 <span class="text-[11px] text-gray-400">
-                    Showing <span class="text-white font-semibold">${start + 1}</span>–<span class="text-white font-semibold">${Math.min(start + PAGE_SIZE, total)}</span>
+                    Showing <span class="text-white font-semibold">${total === 0 ? 0 : start + 1}</span>–<span class="text-white font-semibold">${Math.min(start + PAGE_SIZE, total)}</span>
                     of <span class="text-white font-semibold">${total}</span>
                 </span>
                 <div class="flex items-center gap-2">
@@ -109,18 +129,40 @@
             </div>
         `;
 
+        const headerRight = searchQuery
+            ? `<span class="text-[11px] text-gray-400">${total.toLocaleString()} of ${lastCalls.length.toLocaleString()} match</span>`
+            : `<span class="text-[11px] text-gray-500">Click a row for details</span>`;
+
+        const searchValue = esc(searchQuery);
+        const clearBtn = searchQuery
+            ? `<button onclick="window.CallTable.clearSearch()" title="Clear"
+                   class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white">
+                   <i class="fa-solid fa-xmark text-xs"></i>
+               </button>`
+            : '';
+
         host.innerHTML = `
-            <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center justify-between mb-3 gap-4">
                 <div>
                     <p class="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Filtered Calls</p>
-                    <h3 class="text-xl font-extrabold text-white">${total.toLocaleString()} call${total === 1 ? '' : 's'}</h3>
+                    <h3 class="text-xl font-extrabold text-white">${lastCalls.length.toLocaleString()} call${lastCalls.length === 1 ? '' : 's'}</h3>
                 </div>
-                <span class="text-[11px] text-gray-500">Click a row for details</span>
+                <div class="flex items-center gap-3">
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500 text-[11px]"></i>
+                        <input id="callIdSearch" type="text" placeholder="Search call ID…" value="${searchValue}"
+                            oninput="window.CallTable.onSearchInput(this.value)"
+                            class="bg-slate-800 border border-slate-600 rounded-lg pl-7 pr-7 py-1.5 text-xs text-white placeholder-gray-500 w-56 focus:ring-accent-purple focus:border-accent-purple focus:outline-none">
+                        ${clearBtn}
+                    </div>
+                    ${headerRight}
+                </div>
             </div>
             <div class="overflow-x-auto rounded-lg border border-slate-700/50">
                 <table class="w-full text-left">
                     <thead class="bg-slate-900/80 text-[10px] uppercase tracking-wider text-gray-400">
                         <tr>
+                            <th class="px-3 py-2">Call ID</th>
                             <th class="px-3 py-2">Started</th>
                             <th class="px-3 py-2">Queue</th>
                             <th class="px-3 py-2">Category</th>
@@ -131,21 +173,31 @@
                             <th class="px-3 py-2">Talk</th>
                         </tr>
                     </thead>
-                    <tbody>${rows || '<tr><td colspan="8" class="px-3 py-8 text-center text-gray-500 text-sm">No calls match current filters.</td></tr>'}</tbody>
+                    <tbody>${rows || `<tr><td colspan="9" class="px-3 py-8 text-center text-gray-500 text-sm">${searchQuery ? 'No calls match this search.' : 'No calls match current filters.'}</td></tr>`}</tbody>
                 </table>
                 ${total > PAGE_SIZE ? pageNav : ''}
             </div>
         `;
     }
 
+    function render(calls) {
+        lastCalls = (calls || []).slice().sort((a, b) => {
+            const sa = a.started_at || '';
+            const sb = b.started_at || '';
+            return sb.localeCompare(sa);
+        });
+        draw();
+    }
+
     function goPage(p) {
         page = p;
-        render(lastCalls);
+        draw();
     }
 
     function reset() {
         page = 1;
+        searchQuery = '';
     }
 
-    window.CallTable = { render, goPage, reset, open: openCallDetail };
+    window.CallTable = { render, goPage, reset, open: openCallDetail, onSearchInput, clearSearch };
 })();
