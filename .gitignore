@@ -1,8 +1,13 @@
 # Data files — served from Google Sheets, not the repo
 data/*.csv
 
+# Local backup folders (e.g. data.v1.0.backup/) — never commit raw call data
+*.backup/
+
 # OS
 .DS_Store
 
 # Local dev
 serve.sh
+.env
+.env.local
