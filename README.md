@@ -38,7 +38,7 @@ ziwo-dashboard/
 │   │   ├── filter-engine.js       Pure filter + KPI aggregation
 │   │   ├── theme-explorer.js      Top-level category tiles (click → category-modal)
 │   │   ├── category-modal.js      Subcategory → Qualifier Theme → calls drill-down
-│   │   ├── call-table.js          Paginated filtered table (desc by started_at)
+│   │   ├── call-table.js          Paginated filtered table (desc by started_at) + call_id search
 │   │   ├── charts.js              Chart.js visualisations
 │   │   ├── ai-aggregator.js       Pure JS — overview payload + theme-level problem pool builder
 │   │   ├── ai-clustering.js       Pure JS — free-form + taxonomy-first top-level pipelines, drill-down helpers, THEME_TAXONOMIES

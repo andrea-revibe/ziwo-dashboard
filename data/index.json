@@ -1,67 +1,67 @@
 {
-  "generated_at": "2026-04-23T10:03:51Z",
+  "generated_at": "2026-04-27T13:53:10Z",
   "min_date": "2026-04-09",
   "max_date": "2026-04-22",
   "files": [
     {
       "filename": "calls_2026-04-09.csv",
       "date": "2026-04-09",
-      "row_count": 329,
-      "size_kb": 2036
+      "row_count": 328,
+      "size_kb": 2027
     },
     {
       "filename": "calls_2026-04-10.csv",
       "date": "2026-04-10",
       "row_count": 172,
-      "size_kb": 985
+      "size_kb": 983
     },
     {
       "filename": "calls_2026-04-13.csv",
       "date": "2026-04-13",
       "row_count": 316,
-      "size_kb": 2050
+      "size_kb": 2052
     },
     {
       "filename": "calls_2026-04-14.csv",
       "date": "2026-04-14",
       "row_count": 351,
-      "size_kb": 2178
+      "size_kb": 2180
     },
     {
       "filename": "calls_2026-04-15.csv",
       "date": "2026-04-15",
       "row_count": 370,
-      "size_kb": 2229
+      "size_kb": 2232
     },
     {
       "filename": "calls_2026-04-16.csv",
       "date": "2026-04-16",
       "row_count": 335,
-      "size_kb": 2164
+      "size_kb": 2166
     },
     {
       "filename": "calls_2026-04-17.csv",
       "date": "2026-04-17",
-      "row_count": 168,
-      "size_kb": 816
+      "row_count": 170,
+      "size_kb": 860
     },
     {
       "filename": "calls_2026-04-20.csv",
       "date": "2026-04-20",
-      "row_count": 337,
-      "size_kb": 1884
+      "row_count": 342,
+      "size_kb": 1973
     },
     {
       "filename": "calls_2026-04-21.csv",
       "date": "2026-04-21",
-      "row_count": 264,
-      "size_kb": 1596
+      "row_count": 268,
+      "size_kb": 1640
     },
     {
       "filename": "calls_2026-04-22.csv",
       "date": "2026-04-22",
-      "row_count": 288,
-      "size_kb": 1834
+      "row_count": 289,
+      "size_kb": 1839
     }
   ]
 }
